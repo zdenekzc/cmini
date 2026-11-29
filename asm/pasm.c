@@ -9,7 +9,6 @@
 
 #include <string.h>
 #include <stdlib.h>
-#include <ctype.h>
 
 #include "key.h"
 #include "def.h"
@@ -21,20 +20,21 @@
 
 static void Usage (void)
 {
-   printf ("Usage: pasm [-e] [-l] [-c] [-T] [-x] [-w] [-m] [-o] [-i] file[.asm]\n");
+   printf ("Usage: pasm [-e] [-l] [-c] [-T] [-X] [-W] [-M] [-O] [-P] file[.asm]\n");
    printf ("  -e  Linux i386 executable (file.bin, ELF; USE32 segments, END start)\n"
            "      or x86-64 executable (ELF64; .X64, USE64 segments)\n");
    printf ("  -l  source listing (file.lst)\n");
    printf ("  -c  x86-64 ELF relocatable object (file.o, USE64 segments; link e.g. with gcc)\n");
    printf ("  -T  target ToaruOS (with -e): ELF64 based at 0x3F000000 instead of 0x400000;\n"
            "      may be set by environment PASM_TARGET=toaru\n");
-   printf ("  -x  ToaruOS executable linked with ToaruOS libc (file.o and static file.bin,\n"
+   printf ("  -X  ToaruOS executable linked with ToaruOS libc (file.o and static file.bin,\n"
            "      USE64; PASM_LIBDIR = directory with crt0.o crti.o crtn.o libc.a from ToaruOS /lib)\n");
-   printf ("  -w  Windows executable (file.exe, PE; USE32 => PE32 i386, USE64 => PE32+ x64);\n"
+   printf ("  -W  Windows executable (file.exe, PE; USE32 => PE32 i386, USE64 => PE32+ x64);\n"
            "      EXTRN = import from DLL: EXTRN X: NEAR 'kernel32.dll!ExitProcess'\n");
-   printf ("  -m  Windows x64 COFF object (file.obj, USE64 segments; link e.g. with link, lld-link)\n");
-   printf ("  -o  object module  (file.obj, OMF)\n");
-   printf ("  -i  Turbo Pascal inline (file.inl)\n");
+   printf ("  -M  Windows x64 COFF object (file.obj, USE64 segments; link e.g. with link, lld-link)\n");
+   printf ("  -O  object module (file.obj, OMF)\n");
+   printf ("  -P  Turbo Pascal inline (file.inl)\n");
+   printf ("  legacy lowercase spellings -o -x -w -m -i are also accepted\n");
    printf ("usage: pasm -k out.bin file.o ... lib.a ...\n"
            "  -k  only link (static ToaruOS linker): objects and archives in linker order,\n"
            "      e.g. /lib/crt0.o /lib/crti.o prog.o /lib/libc.a /lib/crtn.o\n");
@@ -80,7 +80,7 @@ int main (int argc, char * argv [])
    char base [255 + 1];
    char msg [512];
    bool any_ = false;
-   bool link = false;          /* -x: object + PasmLink with the ToaruOS libc */
+   bool link = false;          /* -X: object + PasmLink with the ToaruOS libc */
    int flags = 0;
 
    SrcName [0] = 0;
@@ -102,17 +102,17 @@ int main (int argc, char * argv [])
       const char * par = argv [n];
       if (strlen (par) == 2 && par [0] == '-')
       {
-         switch (toupper ((unsigned char) par [1]))
+         switch (par [1])
          {
-            case 'O': flags |= PASM_OBJ; break;
-            case 'E': flags |= PASM_EXE; break;
-            case 'L': flags |= PASM_LST; break;
-            case 'I': flags |= PASM_INL; break;
-            case 'C': flags |= PASM_ELFOBJ; break;
-            case 'T': flags |= PASM_TOARU; break;
-            case 'W': flags |= PASM_PE; break;
-            case 'M': flags |= PASM_COFF; break;
-            case 'X': flags |= PASM_ELFOBJ; link = true; break;
+            case 'E': case 'e': flags |= PASM_EXE; break;
+            case 'L': case 'l': flags |= PASM_LST; break;
+            case 'P': case 'i': flags |= PASM_INL; break;
+            case 'C': case 'c': flags |= PASM_ELFOBJ; break;
+            case 'T': case 't': flags |= PASM_TOARU; break;
+            case 'X': case 'x': flags |= PASM_ELFOBJ; link = true; break;
+            case 'W': case 'w': flags |= PASM_PE; break;
+            case 'M': case 'm': flags |= PASM_COFF; break;
+            case 'O': case 'o': flags |= PASM_OBJ; break;
             default:  Usage (); break;
          }
          any_ = true;
@@ -130,9 +130,9 @@ int main (int argc, char * argv [])
       Neither the OMF object nor ET_REL (.o) has a base (the linker determines it). */
    else if (((flags & PASM_TOARU) != 0) && ((flags & PASM_EXE) == 0))
       Usage ();
-   /* -x and -e both write file.bin */
+   /* -X and -e both write file.bin */
    if (link && ((flags & PASM_EXE) != 0)) Usage ();
-   /* -m and -o both write file.obj, -w with -e / -m with -c share the output memory */
+   /* -M and -O both write file.obj, -W with -e / -M with -c share the output memory */
    if ((((flags & PASM_COFF) != 0) && ((flags & (PASM_OBJ | PASM_ELFOBJ)) != 0)) ||
        (((flags & PASM_PE) != 0) && ((flags & PASM_EXE) != 0)))
       Usage ();

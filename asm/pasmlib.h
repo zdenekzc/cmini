@@ -13,8 +13,10 @@
              base.exe, base.lst, base.inl  (NULL => source name without extension)
       flags  PASM_OBJ | PASM_EXE | PASM_LST | PASM_INL | PASM_ELFOBJ | PASM_TOARU
              | PASM_PE | PASM_COFF
-             (the same as the switches -o -e -l -i -c -T -w -m of the pasm program;
-             PASM_OBJ and PASM_COFF cannot be combined - both write base.obj)
+             (the same as the switches -O -e -l -P -c -T -W -M of the pasm program;
+             -X also sets PASM_ELFOBJ; the legacy lowercase spellings -o -i -x -w -m
+             are accepted too; PASM_OBJ and PASM_COFF cannot be combined - both
+             write base.obj)
       msg    error message as in the pasm program:
              "file.asm(line,column) Error: text"  (NULL => not returned)
 
@@ -38,13 +40,13 @@
 
    The header is read by g++ and cparser (../cmini/instr.cc) and by gcc (compiled C).
 */
-#define PASM_EXE     2     /* -o  OMF object (.obj) */
-#define PASM_LST     4     /* -e  executable ELF / ELF64 (.bin) */
-#define PASM_INL     8     /* -l  listing (.lst) */
-#define PASM_ELFOBJ 16     /* -i  Turbo Pascal inline (.inl) */
-#define PASM_TOARU  32     /* -c  relocatable ELF64 object (.o) */
-#define PASM_PE     64     /* -T  ToaruOS target: different base of the image (with -e) */
-#define PASM_COFF  128     /* -w  executable PE for Windows (.exe) */
+#define PASM_EXE     2     /* -e  executable ELF / ELF64 (.bin) */
+#define PASM_LST     4     /* -l  listing (.lst) */
+#define PASM_INL     8     /* -P  Turbo Pascal inline (.inl; legacy -i) */
+#define PASM_ELFOBJ 16     /* -c  relocatable ELF64 object (.o; -X also sets it) */
+#define PASM_TOARU  32     /* -T  ToaruOS target: different base of the image (with -e) */
+#define PASM_PE     64     /* -W  executable PE for Windows (.exe; legacy -w) */
+#define PASM_COFF  128     /* -M  COFF x64 object for Windows (.obj; legacy -m) */
 
 #ifdef __cplusplus
 extern "C"
@@ -57,7 +59,7 @@ extern "C"
 int PasmAssembleText (const char * name, const char * const * parts, int count,
                       const char * base, int flags, char * msg, int msg_size);
 
-/* -m  COFF x64 object for Windows (.obj, not with -o) */
+/* -M  COFF x64 object for Windows (.obj, not with an OMF or ELF object) */
 #ifdef __cplusplus
 extern "C"
 #endif

@@ -11,12 +11,12 @@
 #      spusti s volbou podle jmena:
 #        hello32, hello64   -e -l  ELF (file.bin), spusti se
 #        libc64, sse64      -c -l  objekt ELF64 (file.o), gcc -no-pie => file.bin, spusti se
-#        win64, win32       -w -l  PE (file.exe), pod wine (pokud je) => .out
-#        inline             -i     Turbo Pascal inline (file.inl)
-#        ostatni            -o -l  objekt OMF (file.obj), jen se ulozi
+#        win64, win32       -W -l  PE (file.exe), pod wine (pokud je) => .out
+#        inline             -P     Turbo Pascal inline (file.inl)
+#        ostatni            -O -l  objekt OMF (file.obj), jen se ulozi
 #   3. kazdy spustitelny .bin se spusti s casovym limitem 10 s; vystup a navratovy kod
 #      (radek rc=N) jdou do file.out
-#   4. win64: navic -m => COFF objekt (file.obj)
+#   4. win64: navic -M => COFF objekt (file.obj)
 
 . "$(dirname "$0")/common.sh"
 # preklad pasm (make je inkrementalni: nic nedela, kdyz je pasm.bin aktualni)
@@ -34,15 +34,15 @@ do
    case $n in
       hello32|hello64) opt="-e -l" ;;
       libc64|sse64)    opt="-c -l" ;;
-      win64|win32)     opt="-w -l" ;;
-      inline)          opt="-i" ;;
-      *)               opt="-o -l" ;;
+      win64|win32)     opt="-W -l" ;;
+      inline)          opt="-P" ;;
+      *)               opt="-O -l" ;;
    esac
    (cd $D && $TOP/asm/pasm.bin $opt $n.asm > /dev/null 2>&1)
    [ -f $D/$n.o ] && gcc -no-pie $D/$n.o -o $D/$n.bin 2> /dev/null && rm -f $D/$n.o
    [ -x $D/$n.bin ] && (cd $D && timeout 10 ./$n.bin > $n.out 2>&1; echo "rc=$?" >> $n.out)
    # Windows: PE (.exe) a pro x64 i objekt COFF (.obj); beh pod wine
-   [ $n = win64 ] && (cd $D && $TOP/asm/pasm.bin -m $n.asm > /dev/null 2>&1)
+   [ $n = win64 ] && (cd $D && $TOP/asm/pasm.bin -M $n.asm > /dev/null 2>&1)
    [ -f $D/$n.exe ] && command -v wine > /dev/null &&
       (cd $D && WINEDEBUG=-all timeout 60 wine ./$n.exe > $n.out 2> /dev/null; echo "rc=$?" >> $n.out)
    [ -s $D/$n.out ] && echo "$n" >> $T/ok     # program se spustil (zadny vzor: asm nema tests/examples/expected)

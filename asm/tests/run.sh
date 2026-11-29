@@ -5,8 +5,8 @@
 #      (../../../pascal-text/asm/pasm.pas, prelozi se fpc -Mtp; nebo PASM_REF=program)
 #   2. x86-64 (rozsireni verze v C): hello64 (-e), libc64 a sse64 (-c, gcc) - vystup
 #      a navratovy kod programu shodne s temiz programy v syntaxi nasm (tests/nasm/*.nasm)
-#   3. Windows: win64 -m (COFF) + lld-link == nasm -f win64 + lld-link, importy win64 -w (PE32+),
-#      win32 -w (PE32); beh pod wine, je-li nainstalovano
+#   3. Windows: win64 -M (COFF) + lld-link == nasm -f win64 + lld-link, importy win64 -W (PE32+),
+#      win32 -W (PE32); beh pod wine, je-li nainstalovano
 #   kodovani jednotlivych instrukci proti nasm: make test-nasm, make test-nasm64
 #
 #   sh tests/run.sh [PASM]      PASM implicitne ../pasm.bin (relativne k tomuto adresari)
@@ -60,6 +60,7 @@ fi
 if [ -z "$PASM_REF" ]; then
    echo "SKIP  16 a 32 bitu: chybi verze v Pascalu (../../../pascal-text/asm a fpc, nebo PASM_REF=)"
 else
+   # -o (legacy lowercase): the Pascal reference knows only the old spellings
    for t in "basic16 -o -l" "hello16 -o -l" "sum32 -o -l" "misc16 -o -l" \
             "fpu -o -l" "inline -i" "hello32 -e -l" "error -o -l"; do
       set -- $t
@@ -109,13 +110,13 @@ else
    done
 fi
 
-# ---------------------------------------------------------------------- 3. Windows (PE -w, COFF -m)
-#   win64 -m: objekt slinkuje lld-link (importni knihovny z llvm-dlltool) - instrukce, data
+# ---------------------------------------------------------------------- 3. Windows (PE -W, COFF -M)
+#   win64 -M: objekt slinkuje lld-link (importni knihovny z llvm-dlltool) - instrukce, data
 #             a importy shodne s nasm -f win64 + lld-link (objdump bez bajtu instrukci:
 #             pasm a nasm volí u MOV reg, reg opacny smer operandu)
-#   win64 -w: importy obrazce == nasm + lld-link
-#   beh (jen je-li wine): win64 -w, -m a nasm - stejny vystup a navratovy kod (35);
-#   win32 -w (PE32) - vystup a navratovy kod 7
+#   win64 -W: importy obrazce == nasm + lld-link
+#   beh (jen je-li wine): win64 -W, -M a nasm - stejny vystup a navratovy kod (35);
+#   win32 -W (PE32) - vystup a navratovy kod 7
 if ! command -v nasm > /dev/null || ! command -v lld-link > /dev/null ||
    ! command -v llvm-dlltool > /dev/null || ! command -v llvm-readobj > /dev/null; then
    echo "SKIP  Windows: chybi nasm, lld-link, llvm-dlltool nebo llvm-readobj"
@@ -132,9 +133,9 @@ else
       (cd $1 && lld-link /nologo /entry:start /subsystem:console /nodefaultlib /base:0x400000 \
           /fixed /out:win64.exe win64.obj $L/kernel32.lib $L/msvcrt.lib > link.log 2>&1)
    }
-   pasm $PASM $W win64 -w -l
-   pasm $PASM $M win64 -m
-   pasm $PASM $X win32 -w -l
+   pasm $PASM $W win64 -W -l
+   pasm $PASM $M win64 -M
+   pasm $PASM $X win32 -W -l
    nasm -f win64 nasm/win64.nasm -o $N/win64.obj > $N/nasm.log 2>&1 && link64 $N
    [ -f $M/win64.obj ] && link64 $M
    for d in $W $M $X; do
@@ -143,16 +144,16 @@ else
    if [ ! -f $N/win64.exe ]; then
       echo "FAIL  win64: nasm / lld-link (viz $N/nasm.log, $N/link.log)"; fail=1
    elif [ ! -f $M/win64.exe ]; then
-      echo "FAIL  win64 (-m): lld-link"; head -5 $M/link.log; fail=1
+      echo "FAIL  win64 (-M): lld-link"; head -5 $M/link.log; fail=1
    else
       for d in $M $N; do
          objdump -d --no-show-raw-insn -M intel $d/win64.exe | tail -n +3 > $d/text.dis
          objdump -s -j .data -j .rdata $d/win64.exe | tail -n +3 > $d/data.hex
       done
       if cmp -s $M/text.dis $N/text.dis && cmp -s $M/data.hex $N/data.hex; then
-         echo "ok    win64 (-m) + lld-link == nasm + lld-link (instrukce, data, importy)"
+         echo "ok    win64 (-M) + lld-link == nasm + lld-link (instrukce, data, importy)"
       else
-         echo "FAIL  win64 (-m) + lld-link se lisi od nasm + lld-link"
+         echo "FAIL  win64 (-M) + lld-link se lisi od nasm + lld-link"
          diff $N/text.dis $M/text.dis | head -5; diff $N/data.hex $M/data.hex | head -5
          fail=1
       fi
@@ -163,9 +164,9 @@ else
    }
    if [ -f $W/win64.exe ] && [ -f $N/win64.exe ] && [ "$(imports $W/win64.exe)" = "$(imports $N/win64.exe)" ] &&
       [ -n "$(imports $X/win32.exe)" ] && llvm-readobj --file-headers $X/win32.exe | grep -q 'Magic: 0x10B'; then
-      echo "ok    win64 (-w) - importy == nasm + lld-link; win32 (-w) - PE32"
+      echo "ok    win64 (-W) - importy == nasm + lld-link; win32 (-W) - PE32"
    else
-      echo "FAIL  importy win64 (-w) / hlavicka win32 (-w)"; fail=1
+      echo "FAIL  importy win64 (-W) / hlavicka win32 (-W)"; fail=1
    fi
    if ! command -v wine > /dev/null; then
       echo "SKIP  beh programu pro Windows: chybi wine"
@@ -175,28 +176,28 @@ else
          (cd $d && { wine ./win*.exe 2> wine.log; echo "rc=$?"; } > run.txt)
       done
       if cmp -s $W/run.txt $N/run.txt && cmp -s $M/run.txt $N/run.txt; then
-         echo "ok    win64 (-w), win64 (-m) - beh pod wine == nasm ($(tail -1 $N/run.txt))"
+         echo "ok    win64 (-W), win64 (-M) - beh pod wine == nasm ($(tail -1 $N/run.txt))"
       else
          echo "FAIL  win64 - beh pod wine se lisi od nasm"
          diff $N/run.txt $W/run.txt | head -5; diff $N/run.txt $M/run.txt | head -5
          fail=1
       fi
       if [ "$(cat $X/run.txt)" = "$(printf 'Hello from pasm (Windows x86)\nok\nrc=7')" ]; then
-         echo "ok    win32 (-w) - beh pod wine (rc=7)"
+         echo "ok    win32 (-W) - beh pod wine (rc=7)"
       else
-         echo "FAIL  win32 (-w) - beh pod wine"; cat $X/run.txt | head -5; fail=1
+         echo "FAIL  win32 (-W) - beh pod wine"; cat $X/run.txt | head -5; fail=1
       fi
    fi
    # hlaseni: kontroly z -e / -c pojmenovane podle formatu
    E=$OUT/pasm/winerr; mkdir -p $E
    printf 'code segment use32\nstart: ret\ncode ends\n end start\n' > $E/e32.asm
    printf 'g group code\ncode segment use32\nstart: ret\ncode ends\n end start\n' > $E/egrp.asm
-   r1=$(cd $E && $PASM -m e32.asm); r2=$(cd $E && $PASM -w egrp.asm)
+   r1=$(cd $E && $PASM -M e32.asm); r2=$(cd $E && $PASM -W egrp.asm)
    if [ "$r1" = "e32.asm(3,10) Error: COFF object requires USE64 segments" ] &&
       [ "$r2" = "egrp.asm(1,9) Error: Group not allowed in PE executable" ]; then
-      echo "ok    hlaseni -m / -w"
+      echo "ok    hlaseni -M / -W"
    else
-      echo "FAIL  hlaseni -m / -w: $r1 / $r2"; fail=1
+      echo "FAIL  hlaseni -M / -W: $r1 / $r2"; fail=1
    fi
 fi
 

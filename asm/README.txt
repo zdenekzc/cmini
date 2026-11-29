@@ -6,8 +6,8 @@ Source:    Free Pascal, -Mtp
            (it cannot be compiled)
 
 Build:     make              pasm.bin and the library libpasm.a (pasmlib.h)
-Run:       ./pasm.bin [-e] [-l] [-c] [-T] [-x] [-w] [-m] [-o] [-i] file.asm
-                             (no switch: -e)
+Run:       ./pasm.bin [-e] [-l] [-c] [-T] [-X] [-W] [-M] [-O] [-P] file.asm
+                             (no switch: -e; legacy lowercase -o -x -w -m -i)
 Tests:     make test         tests/run.sh - without stored patterns (outputs
                              in ../_build/asm):
                              16 and 32 bit: all outputs (.obj, .lst, .inl, ELF,
@@ -235,7 +235,7 @@ KNIHOVNA (pasmlib.h)
         PasmAssembleText ("prog.asm", parts, 2, "prog", PASM_ELFOBJ, msg, sizeof (msg));
   expr.c reads the source via SrcGetc / SrcUngetc: the file ModName, or parts
   of the text (SetSourceText); "prog.asm" is only a name for messages
-- flags = PASM_OBJ (-o), PASM_EXE (-e), PASM_LST (-l), PASM_INL (-i),
+- flags = PASM_OBJ (-O), PASM_EXE (-e), PASM_LST (-l), PASM_INL (-P),
   PASM_ELFOBJ (-c); outputs base.obj, .bin, .o, .lst, .inl
 - Compile () is called as from the pasm program: errors via setjmp / longjmp
   (AbortJump), without exit; Init and InitRes set the state at the start of each
@@ -273,20 +273,20 @@ programs in nasm syntax (tests/nasm/*.nasm); make test-nasm (230 OK, 3 known
 differences), make test-nasm64 (209 OK, 25 equivalent, 4 known, 0 errors).
 
 
-WINDOWS - EXECUTABLE PE FILE (-w) AND COFF x64 OBJECT (-m)
+WINDOWS - EXECUTABLE PE FILE (-W) AND COFF x64 OBJECT (-M)
 ==========================================================
 
-        pasm -w -l program.asm      => program.exe  (PE32 for USE32, PE32+ for USE64)
-        pasm -m program.asm         => program.obj  (COFF x64, USE64 segments)
+        pasm -W -l program.asm      => program.exe  (PE32 for USE32, PE32+ for USE64)
+        pasm -M program.asm         => program.obj  (COFF x64, USE64 segments)
         (link.exe, or x86_64-w64-mingw32-gcc program.obj)
 
--w and -e, -m and -o (both .obj), and also -m and -c cannot be combined. -w uses
-the checks of an executable ELF (-e), -m the checks of an ELF64 object (-c);
+-W and -e, -M and -O (both .obj), and also -M and -c cannot be combined. -W uses
+the checks of an executable ELF (-e), -M the checks of an ELF64 object (-c);
 messages are named after the format ("Group not allowed in PE executable",
 "COFF object requires USE64 segments"). The writing itself: code.c, section
 WINDOWS PE A COFF.
 
-PE (-w) - image without a linker
+PE (-W) - image without a linker
 --------------------------------
 - fixed ImageBase 400000h, no relocations (RELOCS_STRIPPED, no ASLR); addresses
   OFFSET, DD / DQ OFFSET, [label] are filled in directly as for ELF
@@ -304,7 +304,7 @@ PE (-w) - image without a linker
         extrn   IMPSTRLEN: near 'msvcrt.dll!__imp_strlen'
      CALL X, JMP X, OFFSET X, DQ OFFSET X  => thunk  JMP [IAT]  (FF 25)
      name __imp_function                   => IAT entry  (CALL QWORD PTR [X])
-  i.e. as with a linker - the same source can be assembled with -w and -m.
+  i.e. as with a linker - the same source can be assembled with -W and -M.
   The same DLL + function (also via different EXTRN) has one thunk and one IAT
   entry. EXTRN X: ABS is not possible in PE ("Extrn ABS not allowed in PE
   executable").
@@ -314,7 +314,7 @@ PE (-w) - image without a linker
 - not supported: .pdata / .xdata (SEH unwind - running programs is not affected,
   but exceptions could not be unwound), resources (.rsrc), GUI subsystem, DLL
 
-COFF (-m) - object for a linker
+COFF (-M) - object for a linker
 -------------------------------
 - relocations from the second pass as for -c: R_X86_64_64 => IMAGE_REL_AMD64_ADDR64,
   R_X86_64_32 => ADDR32 (the linker wants /LARGEADDRESSAWARE:NO), PC32 / PLT32 =>
@@ -331,18 +331,18 @@ COFF (-m) - object for a linker
 
 Verification (make test, section 3 in tests/run.sh)
 ---------------------------------------------------
-- tests/win64.asm -m + linker (import libraries kernel32, msvcrt) ==
+- tests/win64.asm -M + linker (import libraries kernel32, msvcrt) ==
   tests/nasm/win64.nasm (nasm -f win64) + linker: identical
   instructions (objdump without bytes - pasm and nasm differ only in the
   direction of MOV reg, reg), .data and .rdata (imports)
-- tests/win64.asm -w: imports == nasm + linker;
-  tests/win32.asm -w: PE32
-- if wine is available (Fedora: dnf install wine): run of win64 (-w), win64
-  (-m) and nasm - the same output and return code 35 (thunks, IAT,
+- tests/win64.asm -W: imports == nasm + linker;
+  tests/win32.asm -W: PE32
+- if wine is available (Fedora: dnf install wine): run of win64 (-W), win64
+  (-M) and nasm - the same output and return code 35 (thunks, IAT,
   RIP-relative addresses into another segment, DQ OFFSET of imports, call into
-  another segment, printf and exit from msvcrt); win32 (-w) - output and return
+  another segment, printf and exit from msvcrt); win32 (-W) - output and return
   code 7
-- messages for -m with USE32 and for -w with GROUP
+- messages for -M with USE32 and for -W with GROUP
 - original tests (16 / 32 bit against the Pascal version, x86-64 against nasm),
   make test-nasm, test-nasm64, test-asmlist, test-toaru unchanged
 
@@ -365,10 +365,10 @@ ToaruOS (-T) - JUMP BEFORE DATA, .o OBJECTS (2026-11-11)
   details in ../toaruos-tools/README.md §5c
 
 
-LINKER FOR ToaruOS (pasm -x, PasmLink) - STATIC WITH THE ToaruOS LIBC (2026-11-11)
+LINKER FOR ToaruOS (pasm -X, PasmLink) - STATIC WITH THE ToaruOS LIBC (2026-11-11)
 ==================================================================================
 
-        PASM_LIBDIR=../_build/toaru-lib pasm -x prog.asm
+        PASM_LIBDIR=../_build/toaru-lib pasm -X prog.asm
                 => prog.o (as -c) and prog.bin: ELF64 linked statically
                    crt0.o crti.o prog.o libc.a crtn.o  (ToaruOS libc)
         cmini -L DIR -o prog.bin prog.c     the same from c-mini (cmini/instr.cc linkToaru)
@@ -399,7 +399,7 @@ Linker (code.c, section LINKER; LinkToaru):
   hung in ToaruOS
 
 Verification: ../tests/16-toaruos-libc.sh - 18 programs from tests/examples
-(cmini -L) and asm/tests libc64, sse64 (pasm -x) run in ToaruOS in QEMU without
+(cmini -L) and asm/tests libc64, sse64 (pasm -X) run in ToaruOS in QEMU without
 gcc: 15 identical to the pattern, 5 differ only in printf %f of ToaruOS libc.
 
 Link-only mode (2026-11-11):  pasm -k out.bin input.o ... library.a ...

@@ -32,7 +32,7 @@ static int Assemble (const char * src, const char * base, int flags, char * msg,
    eobj = (flags & PASM_ELFOBJ) != 0;
    bin  = false;
 
-   /* Windows: PE (-w) is a variant of the executable ELF, COFF (-m) a variant of
+   /* Windows: PE (-W) is a variant of the executable ELF, COFF (-M) a variant of
       the ELF64 object - the same checks and the same kind of pass, different output
       (code.c).  Cannot be combined with -e / -c (they share buffers). */
    pe   = (flags & PASM_PE) != 0;
@@ -41,8 +41,8 @@ static int Assemble (const char * src, const char * base, int flags, char * msg,
    {
       if (msg != NULL && msg_size > 0)
          snprintf (msg, msg_size, "%s(0,0) Error: %s", src,
-                   pe && elf ? "Options -e and -w cannot be combined"
-                             : "Option -m cannot be combined with -o or -c");
+                   pe && elf ? "Options -e and -W cannot be combined"
+                             : "Option -M cannot be combined with an OMF or ELF object");
       return 1;
    }
    if (pe)   elf  = true;
@@ -55,7 +55,7 @@ static int Assemble (const char * src, const char * base, int flags, char * msg,
       const char * target = getenv ("PASM_TARGET");
       ToaruTarget = (flags & PASM_TOARU) != 0 ||
               (target != NULL && strcmp (target, "toaru") == 0);
-      if (pe) ToaruTarget = false;     /* PE (-w): Windows base, PASM_TARGET has no effect */
+      if (pe) ToaruTarget = false;     /* PE (-W): Windows base, PASM_TARGET has no effect */
    }
 
    /* output files:  base + extension,  by default src without extension */
