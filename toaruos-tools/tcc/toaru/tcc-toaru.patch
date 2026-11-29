@@ -107,7 +107,7 @@ index 44ea25f..6065f73 100644
      s->ppfp = stdout;
      /* might be used in error() before preprocess_start() */
 diff --git a/tcc.h b/tcc.h
-index 0840f44..b5853f7 100644
+index d5b54a3..a55636d 100644
 --- a/tcc.h
 +++ b/tcc.h
 @@ -201,6 +201,17 @@ extern long double strtold (const char *__nptr, char **__endptr);
@@ -129,7 +129,7 @@ index 0840f44..b5853f7 100644
  # undef CONFIG_TCC_BACKTRACE
  #else
 diff --git a/tccelf.c b/tccelf.c
-index 9e2d136..2087f1b 100644
+index f63327a..e6afd52 100644
 --- a/tccelf.c
 +++ b/tccelf.c
 @@ -1565,7 +1565,12 @@ ST_FUNC int set_global_sym(TCCState *s1, const char *name, Section *sec, addr_t
@@ -191,7 +191,7 @@ index 9e2d136..2087f1b 100644
  #else
      if (s1->output_type != TCC_OUTPUT_DLL)
          tcc_add_crt(s1, "crt1.o");
-@@ -1939,9 +1961,25 @@ static void tcc_add_linker_symbols(TCCState *s1)
+@@ -1934,9 +1956,25 @@ static void tcc_add_linker_symbols(TCCState *s1)
      set_global_sym(s1, "__global_pointer$", data_section, 0x800);
  #endif
      /* horrible new standard ldscript defines */
@@ -220,7 +220,7 @@ index 9e2d136..2087f1b 100644
      /* add start and stop symbols for sections whose name can be
         expressed in C */
      for(i = 1; i < s1->nb_sections; i++) {
-@@ -2302,7 +2340,18 @@ static int sort_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
+@@ -2297,9 +2335,20 @@ static int sort_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
              if (s1->plt && s == s1->plt->reloc)
                  k = 0x21;
          } else if (s->sh_flags & SHF_EXECINSTR) {
@@ -235,11 +235,13 @@ index 9e2d136..2087f1b 100644
 +            k = 0x06;
 +#else
              k = 0x60;
+             if (s1->static_link)
+                 k = 0x30; /* .text first (for i386 linux kernel) */
 +#endif
          /* RELRO sections --> */
          } else if (s->sh_flags & SHF_TLS) {
              if (s->sh_addralign > tls_align)
-@@ -2543,6 +2592,39 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
+@@ -2542,6 +2591,39 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
          }
      }
  
@@ -280,10 +282,10 @@ index 9e2d136..2087f1b 100644
      if (d->dyna)
          fill_phdr(&d->phdr[d->dyna], PT_DYNAMIC, d->dynamic);
 diff --git a/tccgen.c b/tccgen.c
-index ddf451d..a00fa30 100644
+index 7ddf911..bd32bb5 100644
 --- a/tccgen.c
 +++ b/tccgen.c
-@@ -8752,10 +8752,24 @@ static void gen_function(Sym *sym)
+@@ -8720,10 +8720,24 @@ static void gen_function(Sym *sym)
      /* NOTE: we patch the symbol size later */
      put_extern_sym(sym, cur_text_section, ind, 0);
  
@@ -309,7 +311,7 @@ index ddf451d..a00fa30 100644
      /* put debug symbol */
      tcc_debug_funcstart(tcc_state, sym);
 diff --git a/tccpp.c b/tccpp.c
-index 214e9cd..c938ad5 100644
+index 538fa05..732af2f 100644
 --- a/tccpp.c
 +++ b/tccpp.c
 @@ -3559,6 +3559,14 @@ static const char * const target_os_defs =

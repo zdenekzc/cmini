@@ -9,6 +9,9 @@
 # lib/crt0.o, lib/crti.o, lib/crtn.o, usr/include/) — ToaruOS does not have
 # to be built.
 #
+# TinyCC is pinned to TINYCC_REV below: tcc-toaru.patch is written for that
+# revision, so a fresh _import (new git clone) builds the same compiler.
+#
 # Produces:
 #   _build/tcc-toaru-aarch64/bin/aarch64-toaru-tcc
 #       cross compiler: runs on the x86_64 host, generates static aarch64
@@ -36,6 +39,10 @@ REL=$IMPORT/aarch64-virt
 REL_ZIP=$IMPORT/aarch64-virt.zip
 REL_URL="https://github.com/klange/toaruos/releases/download/v2.3.2/aarch64-virt.zip"
 
+# tcc-toaru.patch is written for this revision of TinyCC; pin it so that a fresh
+# clone (deleted _import, newer upstream commits) applies and stays repeatable.
+TINYCC_REV=79ba990875c3c316f8cd06672896063e38f40887
+
 die() { echo "error: $*" >&2; exit 1; }
 . "$TOP/scripts/need.sh"
 
@@ -49,6 +56,16 @@ if [[ ! -d $SRC ]]; then
     git clone --depth 50 https://repo.or.cz/tinycc.git "$SRC" > /dev/null || die "git clone"
 fi
 git -C "$SRC" rev-parse -q --verify HEAD > /dev/null || die "$SRC is not a git clone"
+
+# the ToaruOS patch is made for TINYCC_REV: fetch it when the shallow clone is
+# too new to contain it, then check it out (a dirty tree is discarded)
+if ! git -C "$SRC" cat-file -e "$TINYCC_REV^{commit}" 2> /dev/null; then
+    git -C "$SRC" fetch --unshallow origin > /dev/null 2>&1 ||
+        git -C "$SRC" fetch origin > /dev/null 2>&1 || die "git fetch"
+fi
+if [[ $(git -C "$SRC" rev-parse HEAD) != "$TINYCC_REV" ]]; then
+    git -C "$SRC" reset --hard -q "$TINYCC_REV" || die "git reset --hard $TINYCC_REV"
+fi
 
 # the ToaruOS patch must be applied (it is shared with the x86_64 mktcc.sh)
 if git -C "$SRC" diff --quiet -- tcc.h tccpp.c tccelf.c tccgen.c libtcc.c \
