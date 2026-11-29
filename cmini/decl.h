@@ -354,6 +354,7 @@ bool IsContainer (TypePtr t);              /* Sequence <T>, Dictionary <K, V> */
 bool IsPolymorphic (TypePtr cls);          /* class with virtual methods (also inherited) */
 bool SameType (TypePtr t1, TypePtr t2);    /* same type (also containers) */
 extern bool UsesContainers;                /* program uses Sequence / Dictionary (print -p) */
+extern bool NoForward;                     /* -n: no use of a member declared later (bodies are not deferred) */
 bool IsStringLike (TypePtr t);             /* std::string, char *, string constant */
 
 /* sem.c - helper functions over the tree, shared by translate.c and instr.cc */

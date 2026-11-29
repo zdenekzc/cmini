@@ -40,6 +40,36 @@ do
       gcc $CMINI_CFLAGS $D/$p.c $T/cminirt.o -o $D/$p.bin -lm 2> /dev/null
    run $D $p
 done
+# -n: no forward use of class members (the body is compiled immediately)
+cat > $T/no-forward.cc <<'EOF'
+class A
+{
+public:
+    int f () { return g (); }   // g is declared later
+    int g () { return 1; }
+};
+int main () { A a; return a.f (); }
+EOF
+./cmini/cmini-translate.bin -n -C -I cmini/ownheaders -o $T/no-forward.c $T/no-forward.cc > /dev/null 2>&1 &&
+   echo "no-forward" >> $T/bad || echo "no-forward" >> $T/ok
+# -n: member initializers of a constructor are applied when the class is complete
+cat > $T/no-forward-init.cc <<'EOF'
+class A
+{
+public:
+    A () { }
+    bool x = true;
+};
+int main () { A a; return a.x; }
+EOF
+if ./cmini/cmini-translate.bin -n -C -I cmini/ownheaders -o $T/no-forward-init.c $T/no-forward-init.cc > /dev/null 2>&1 &&
+   gcc $CMINI_CFLAGS $T/no-forward-init.c $T/cminirt.o -o $T/no-forward-init.bin 2> /dev/null
+then
+   $T/no-forward-init.bin
+   [ $? = 1 ] && echo "no-forward-init" >> $T/ok || echo "no-forward-init" >> $T/bad
+else
+   echo "no-forward-init" >> $T/bad
+fi
 cmini_translate ()   # zdroj => C, ponecha se, kdyz ho prelozi gcc
 {
    d=$(dirname $1); (cd $d && $TOP/cmini/cmini-translate.bin -C -I $TOP/cmini/ownheaders -o $2.c $(basename $1)) &&

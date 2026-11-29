@@ -35,6 +35,8 @@ static void Usage (FILE * f, int code)
   fprintf (f, "  -I dir   directory with replacement system headers (cmini/ownheaders)\n");
   fprintf (f, "  -iquote dir  directory of program headers (#include \"...\")\n");
   fprintf (f, "  -D name[=value]  macro definition\n");
+  fprintf (f, "  -n       no forward use of class members: a member must be declared before\n");
+  fprintf (f, "           it is used in a method or constructor body\n");
   fprintf (f, "  -h       this help\n");
   exit (code);
 }
@@ -52,6 +54,7 @@ int main (int argc, char * argv [])
      else if (strcmp (argv [a], "-iquote") == 0 && a + 1 < argc) LexIncludeDir (argv [++ a]);
      else if (strcmp (argv [a], "-D") == 0 && a + 1 < argc) TrDefine (argv [++ a]);
      else if (strcmp (argv [a], "-C") == 0) { }
+     else if (strcmp (argv [a], "-n") == 0) TrNoForward ();
      else if (strcmp (argv [a], "-o") == 0 && a + 1 < argc) out = argv [++ a];
      else { fprintf (stderr, "cmini-translate.bin: unknown option %s\n", argv [a]); Usage (stderr, 2); }
   }

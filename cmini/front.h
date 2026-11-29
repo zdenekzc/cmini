@@ -13,6 +13,9 @@ int  TrStart (const char * src);
 /* -D name[=value] */
 void TrDefine (char * arg);
 
+/* -n: no forward use of class members (bodies are not deferred) */
+void TrNoForward (void);
+
 #ifdef __cplusplus
 }
 #endif

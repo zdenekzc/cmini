@@ -28,6 +28,8 @@ static void Usage (FILE * f, int code)
   fprintf (f, "           crti.o crtn.o libc.a), static linker pasm; requires -o\n");
   fprintf (f, "  -v       print the assembler listing (prog.lst) to stdout; without -o/-c run the program\n");
   fprintf (f, "  -S x.asm save the generated assembler text (even when the assembler fails)\n");
+  fprintf (f, "  -n       no forward use of class members: a member must be declared before\n");
+  fprintf (f, "           it is used in a method or constructor body\n");
   fprintf (f, "  without -o, -c, -T, -L: the program is run and prints main returned N\n");
   fprintf (f, "switches: -I dir (headers), -iquote dir (program headers), -D name[=value],\n");
   fprintf (f, "  -h (this help)\n");
@@ -54,6 +56,7 @@ int main (int argc, char * argv [])
      else if (strcmp (argv [a], "-c") == 0 && a + 1 < argc) InstrObjectFile = argv [++ a];
      else if (strcmp (argv [a], "-T") == 0) InstrToaru = 1;
      else if (strcmp (argv [a], "-L") == 0 && a + 1 < argc) InstrToaruLib = argv [++ a];
+     else if (strcmp (argv [a], "-n") == 0) TrNoForward ();
      else if (strcmp (argv [a], "-C") == 0)
      {
         fprintf (stderr, "cmini.bin: -C is not available; use cmini-translate.bin\n");

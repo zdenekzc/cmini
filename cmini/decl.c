@@ -260,6 +260,21 @@ static void DeferBody (ObjectPtr obj, bool ctor)
   DeferTail = &d->next;
 }
 
+/* -n: bodies are compiled immediately, but the member initializers of a
+   constructor can be applied only when all members of the class are known */
+typedef struct PENDING_REC PENDING;
+struct PENDING_REC
+{
+  ObjectPtr   done [256];   /* members from the initializer list (MemberInits) */
+  int         ndone;
+  StatPtr     body;         /* constructor body, without member initializers */
+  StatPtr *   link;         /* points to body: s->s1 or the last initializer's next */
+  PENDING *   next;
+};
+
+static PENDING * * PendingTail = NULL;   /* != NULL => member initializers are postponed */
+static void PendingMemberInits (TypePtr cls, PENDING * list);
+
 void FunctionBody (ObjectPtr object);
 void ConstructorBody (TypePtr cls, ObjectPtr obj);
 
@@ -748,7 +763,10 @@ TypePtr struct_specifier (void)
 
      DEFERRED * deferred = NULL;
      DEFERRED * * save_tail = DeferTail;
-     DeferTail = &deferred;
+     DeferTail = NoForward ? NULL : &deferred;
+     PENDING * pending = NULL;
+     PENDING * * save_pending = PendingTail;
+     PendingTail = NoForward ? &pending : NULL;
 
      while (sy!=RBRACE)
      {
@@ -773,6 +791,8 @@ TypePtr struct_specifier (void)
 
      /* bodies of methods and constructors - once all members of the class are known */
      DeferTail = save_tail;
+     PendingTail = save_pending;
+     PendingMemberInits (typ, pending);  /* -n: bodies compiled before the class was complete */
      for (DEFERRED * d = deferred; d != NULL; d = d->next)
      {
         StartReplay (&d->tokens);
@@ -964,6 +984,7 @@ static bool IsContainerName (void)
 
 bool UsesContainers = false;
 bool RangeForDecl = false;
+bool NoForward = false;    /* -n: bodies are compiled immediately, no deferred class members */
 
 ObjectPtr declarator (TypePtr typ);
 TypePtr declaration_specifiers (void);
@@ -1900,6 +1921,20 @@ static void MemberInits (TypePtr cls, ObjectPtr * done, int n, StatPtr * first, 
   }
 }
 
+/* -n: constructors were compiled before the end of the class; insert the member
+   initializers between the explicit initializer list and the body */
+static void PendingMemberInits (TypePtr cls, PENDING * list)
+{
+  for (PENDING * d = list; d != NULL; d = d->next)
+  {
+     StatPtr first = NULL, last = NULL;
+     MemberInits (cls, d->done, d->ndone, &first, &last);
+     if (first == NULL) continue;
+     last->next = d->body;
+     *d->link = first;
+  }
+}
+
 /* class without constructor with members having initialization in the class - implicit T () { } */
 static void ImplicitInitCtor (TypePtr cls)
 {
@@ -2009,7 +2044,8 @@ void ConstructorBody (TypePtr cls, ObjectPtr obj)
      }
   }
 
-  MemberInits (cls, done, ndone, &first, &last);   /* bool x = false; in the class */
+  if (PendingTail == NULL)
+     MemberInits (cls, done, ndone, &first, &last);   /* bool x = false; in the class */
 
   if (sy!=LBRACE) Error ("{ expected");
   StatPtr body = statement ();
@@ -2028,6 +2064,19 @@ void ConstructorBody (TypePtr cls, ObjectPtr obj)
   obj->body = s;
   cls->ctor = obj;
   Append (&ctorlist, obj);
+
+  if (PendingTail != NULL)
+  {
+     /* -n: the constructor was compiled before the end of the class; add the
+        member initializers when all members are known (PendingMemberInits) */
+     PENDING * d = NEW (PENDING);
+     d->body = body;
+     d->link = (last == NULL) ? &s->s1 : &last->next;
+     d->ndone = ndone;
+     memcpy (d->done, done, ndone * sizeof (ObjectPtr));
+     *PendingTail = d;
+     PendingTail = &d->next;
+  }
 }
 
 /******************************* DESTRUCTOR *******************************/

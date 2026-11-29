@@ -73,7 +73,8 @@ ParameterList, CppOverloaded (decl.c).
 4. Deferred bodies of class members
 -----------------------------------
 
-New functions: DeferBody, RecordBlock, ReplaceInPrintList (decl.c).
+New functions: DeferBody, RecordBlock, PendingMemberInits, ReplaceInPrintList
+(decl.c).
 
 A method or constructor can use members that are declared after it in the same
 class. C++ allows this, so the body is not compiled at once. DeferBody records
@@ -81,6 +82,15 @@ the tokens of the body (RecordBlock, up to the matching }) and puts them in a
 list (DeferTail). When the class is complete, the recorded tokens are replayed
 and compiled (see section 5). ReplaceInPrintList replaces an entry of the
 print list (the list of declarations that is translated).
+
+The driver option -n (cmini.bin -n, cmini-translate.bin -n) turns this off:
+DeferTail is not set, so a body is compiled immediately and a member used
+before its declaration is an error (NoForward). Constructor bodies compiled
+this way cannot see the members declared later, but the member initializers
+(bool x = false;) are still applied when the class is complete
+(PendingMemberInits). Default member initializers and default parameter values
+are always parsed in place (decl.c), so they cannot use a member declared
+later.
 
 5. Token replay
 ----------------

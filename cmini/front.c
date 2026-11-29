@@ -93,6 +93,12 @@ void TrDefine (char * arg)
   LexDefine (def, eq != NULL ? eq + 1 : "1");
 }
 
+/* -n: no forward use of class members (bodies are not deferred) */
+void TrNoForward (void)
+{
+  NoForward = true;
+}
+
 /* loads source src and prepares the lexer and declarations; 0 = ok */
 int TrStart (const char * src)
 {

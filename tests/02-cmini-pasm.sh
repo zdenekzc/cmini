@@ -51,6 +51,35 @@ do
    [ -x $D2/$p.bin ] && ! readelf -d $D2/$p.bin 2>/dev/null | grep -q NEEDED || { echo "$p-ownlib" >> $T/bad; continue; }
    run $D2 $p
 done
+# -n: no forward use of class members (the body is compiled immediately)
+cat > $T/no-forward.cc <<'EOF'
+class A
+{
+public:
+    int f () { return g (); }   // g is declared later
+    int g () { return 1; }
+};
+int main () { A a; return a.f (); }
+EOF
+./cmini/cmini.bin -n -o $T/no-forward $T/no-forward.cc > /dev/null 2>&1 &&
+   echo "no-forward" >> $T/bad || echo "no-forward" >> $T/ok
+# -n: member initializers of a constructor are applied when the class is complete
+cat > $T/no-forward-init.cc <<'EOF'
+class A
+{
+public:
+    A () { }
+    bool x = true;
+};
+int main () { A a; return a.x; }
+EOF
+if ./cmini/cmini.bin -n -o $T/no-forward-init $T/no-forward-init.cc > /dev/null 2>&1
+then
+   $T/no-forward-init
+   [ $? = 1 ] && echo "no-forward-init" >> $T/ok || echo "no-forward-init" >> $T/bad
+else
+   echo "no-forward-init" >> $T/bad
+fi
 cmini_pasm ()   # zdroj prekladace => objekt (cparser s preprocesorem, -c) a text pro assembler (-S)
 {
    rm -f $T/src.asm $T/src.o

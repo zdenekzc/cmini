@@ -1037,6 +1037,11 @@ ObjectPtr ImplicitFunction (char * name)
 /* call of an undeclared function => implicit declaration  int name (...)
    (e.g. printf, rand, ... - we do not process header files) */
 {
+  /* -n: a body inside a class is compiled in place, so an undeclared function is
+     a member (or another function) declared later - that is not allowed */
+  if (NoForward && CurrentClass != NULL)
+     ErrorId ("Function must be declared before use inside a class (-n)", name);
+
   TypePtr typ = Link (Function, &IntDef);
   Append (&typ->list, NewObject ("...", NULL));
 

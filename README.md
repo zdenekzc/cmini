@@ -151,6 +151,7 @@ Full list of switches: `./cmini/cmini.bin -h`.
 ```sh
 ./cmini/cmini.bin -o prog prog.cc      # executable prog, assembler text prog.asm, listing prog.lst
 ./cmini/cmini.bin -c prog.o prog.cc    # ELF64 object file (for gcc / glibc)
+./cmini/cmini.bin -n -o prog prog.cc   # -n: no forward use of class members (also for cmini-translate.bin)
 make -C cmini cmini-translate.bin      # the translator is not part of "make all"
 ./cmini/cmini-translate.bin -C prog.cc # translate CMini to C (output to stdout, -o out.c)
 ./asm/pasm.bin -e prog.asm             # assemble an assembler file to an executable
