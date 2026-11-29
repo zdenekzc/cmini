@@ -761,6 +761,7 @@ static char * StructBody (TypePtr t)
 static bool IsIntConstObj (ObjectPtr obj);
 static void EmitMethods (TypePtr t);
 static void EmitStaticMembers (TypePtr t);
+static void EmitClassConsts (TypePtr t);
 
 static Dict TypeDone;
 
@@ -791,6 +792,7 @@ static void EmitTypeDef (TypePtr t)
 
   /* nested types and member types, typedef in class => global typedef */
   if (t->base != NULL) EmitTypeDef (t->base);
+  EmitClassConsts (t);            /* constants of the class in declaration order */
   for (NodePtr p = t->list.first; p != NULL; p = p->next)
   {
      ObjectPtr f = p->item;
@@ -1144,7 +1146,10 @@ static void IdentExpr (ExprPtr e, bool addr)
   }
   if (IsEnumConst (obj))
   {
-     Put (obj->name);
+     if (obj->enum_cls != NULL)
+        Put (Fmt ("%s_%s", ClsName (obj->enum_cls), obj->name));
+     else
+        Put (obj->name);
      return;
   }
 
@@ -2752,36 +2757,103 @@ static void FuncBody (ObjectPtr f)
 
 /* ---------------------------------------------------------------------- */
 
+static Dict ClassEnumDone;
+
+static void EmitClassEnum (TypePtr cls, TypePtr t)
+/* one enum declared in a class:  enum { Class_name = ... };  (C has no class scope) */
+{
+  if (PGet (&ClassEnumDone, t) != NULL) return;
+  PSet (&ClassEnumDone, t, t);
+  PSet (&TypeDone, t, t);          /* emitted here with the class name prefix */
+
+  char * s = Fmt ("enum%s%s\n{\n", t->tag != NULL ? " " : "", t->tag != NULL ? t->tag : "");
+  for (NodePtr p = t->list.first; p != NULL; p = p->next)
+  {
+     ObjectPtr e = p->item;
+     s = Fmt ("%s    %s_%s", s, ClsName (cls), e->name);
+     if (e->init != NULL)
+        s = Fmt ("%s = %s", s, ExprText (e->init));
+     s = Fmt ("%s%s\n", s, p->next != NULL ? "," : "");
+  }
+  s = Fmt ("%s};\n\n", s);
+
+  BUF * old = Section (&SecTypes);
+  Put (s);
+  Section (old);
+}
+
+static void EmitClassEnumAtOrder (TypePtr cls, ObjectPtr node, int order)
+{
+  if (node == NULL) return;
+  EmitClassEnumAtOrder (cls, node->left, order);
+  if (node->enum_cls == cls && IsEnumConst (node) && node->order == order &&
+      node->type->list.first != NULL && node->type->list.first->item == node)
+     EmitClassEnum (cls, node->type);
+  EmitClassEnumAtOrder (cls, node->right, order);
+}
+
+static int MaxClassOrder (TypePtr cls, ObjectPtr node)
+{
+  if (node == NULL) return 0;
+  int m = MaxClassOrder (cls, node->left);
+  int r = MaxClassOrder (cls, node->right);
+  if (r > m) m = r;
+  if (node->enum_cls == cls && IsEnumConst (node) && node->order > m) m = node->order;
+  return m;
+}
+
+static void EmitClassConstOrder (TypePtr cls, int order)
+/* constants declared at this position: static integer constant or a class enum */
+{
+  for (NodePtr p = cls->list.first; p != NULL; p = p->next)
+  {
+     ObjectPtr m = p->item;
+     if (m->fce || m->storage != Static || m->name [0] == 0 || !IsIntConstObj (m)) continue;
+     if (m->order != order) continue;
+     BUF * old = Section (&SecTypes);
+     PutF ("enum { %s_%s = %s };\n\n", ClsName (cls), m->name, ExprText (m->init));
+     Section (old);
+  }
+  EmitClassEnumAtOrder (cls, cls->scope.root, order);
+}
+
+static void EmitClassConsts (TypePtr t)
+/* static integer constants and enum constants of a class in declaration order
+   (they may refer to each other, C needs the definition first) */
+{
+  int max = MaxClassOrder (t, t->scope.root);
+  for (NodePtr p = t->list.first; p != NULL; p = p->next)
+  {
+     ObjectPtr m = p->item;
+     if (!m->fce && m->storage == Static && m->name [0] != 0 && IsIntConstObj (m) && m->order > max)
+        max = m->order;
+  }
+  for (int o = 1; o <= max; o ++)
+     EmitClassConstOrder (t, o);
+}
+
 static void EmitStaticMembers (TypePtr t)
-/* static members:  integer constants => enum, others => variables */
+/* static members with a variable definition (integer constants: EmitClassConsts) */
 {
   for (NodePtr p = t->list.first; p != NULL; p = p->next)
   {
      ObjectPtr m = p->item;
      if (m->fce || m->storage != Static || m->name [0] == 0) continue;
+     if (IsIntConstObj (m)) continue;
      char * name = Fmt ("%s_%s", ClsName (t), m->name);
-     if (IsIntConstObj (m))
+     /* definition outside class (T::x) => definition, otherwise extern (definition
+        in another file);  initialization inside class => static in every file */
+     EnsureTypes (m->type, m->desc);
+     BUF * old = Section (&SecVars);
+     const char * storage = m->outdef ? "" : (m->init != NULL) ? "CM_UNUSED static " : "extern ";
+     PutF ("%s%s", storage, ObjDecl (m, name));
+     if (m->init != NULL)
      {
-        BUF * old = Section (&SecTypes);
-        PutF ("enum { %s = %s };\n\n", name, ExprText (m->init));
-        Section (old);
+        Put (" = ");
+        ExTo (m->init, m->desc != NULL ? m->desc : m->type);
      }
-     else
-     {
-        /* definition outside class (T::x) => definition, otherwise extern (definition
-           in another file);  initialization inside class => static in every file */
-        EnsureTypes (m->type, m->desc);
-        BUF * old = Section (&SecVars);
-        const char * storage = m->outdef ? "" : (m->init != NULL) ? "CM_UNUSED static " : "extern ";
-        PutF ("%s%s", storage, ObjDecl (m, name));
-        if (m->init != NULL)
-        {
-           Put (" = ");
-           ExTo (m->init, m->desc != NULL ? m->desc : m->type);
-        }
-        PutLn (";");
-        Section (old);
-     }
+     PutLn (";");
+     Section (old);
   }
 }
 

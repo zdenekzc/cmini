@@ -210,7 +210,11 @@ Other statements:
   - GlobalVar and GlobalItem (lines ~2855, ~2905) write global variables and
     functions. IsConstExpr and IsIntConstObj decide when an initial value can
     be written as a C constant.
-  - EmitStaticMembers writes the static members of a class.
+  - EmitStaticMembers writes the static members of a class except integer
+    constants; EmitClassConsts writes the static integer constants and the enum
+    constants of a class in declaration order (they may refer to each other).
+    C has no class scope: an enum constant K of class T is written as T_K
+    (EmitClassEnum, Object.enum_cls).
 
 
 10. Types in C
@@ -221,7 +225,7 @@ Other statements:
   - ParamsText and FuncHead write parameter lists (with default values removed).
   - EmitTypeDef and StructBody write struct definitions, including the vtable
     pointer of polymorphic classes (FieldsText).
-  - EnumBody writes enumerations.
+  - EnumBody writes enumerations (EmitClassEnum those declared in a class).
   - EnsureTypes makes sure that every type a declaration uses is written first.
 
 

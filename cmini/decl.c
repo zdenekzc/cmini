@@ -718,6 +718,8 @@ TypePtr CreateType (IDENT_TYP id, sort_typ sort, bool def)
 
 /******************************** ENUM ************************************/
 
+static int ClassOrder = 0;     /* declaration order of members of the class being processed */
+
 TypePtr enum_specifier (void)
 {
   IDENT_TYP id;
@@ -745,6 +747,11 @@ TypePtr enum_specifier (void)
         /* enumerator */
         ReadIdent (id);
         elem = NewObject (id, typ);
+        if (CurrentClass != NULL && Fce == NULL)   /* enum constant of a class, not a local enum */
+        {
+           elem->enum_cls = CurrentClass;
+           elem->order = ++ ClassOrder;
+        }
         Enter (Display[DisplayLevel], elem);
         Append (&typ->list, elem);
 
@@ -834,6 +841,8 @@ TypePtr struct_specifier (void)
      LATER * later = NULL;
      LATER * * save_later = LaterTail;
      LaterTail = NoForward ? NULL : &later;
+     int save_order = ClassOrder;
+     ClassOrder = 0;
 
      while (sy!=RBRACE)
      {
@@ -859,6 +868,7 @@ TypePtr struct_specifier (void)
      /* bodies of methods and constructors - once all members of the class are known */
      DeferTail = save_tail;
      PendingTail = save_pending;
+     ClassOrder = save_order;
      LaterTail = save_later;
      ResolveLater (later);               /* member initializers and default values */
      PendingMemberInits (typ, pending);  /* -n: bodies compiled before the class was complete */
@@ -1337,6 +1347,9 @@ ObjectPtr declarator (TypePtr typ)
      /* abstract declarator */
      obj = NewObject ("", NULL);
   }
+
+  if (CurrentClass != NULL && Fce == NULL)
+     obj->order = ++ ClassOrder;   /* declaration order of class members */
 
   for (;;)
      if (sy==LBRACK)

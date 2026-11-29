@@ -161,6 +161,8 @@ struct Object                  /* Object = typedef, variable, function, ... */
    bool        fce;            /* function */
    bool        Inline;         /* inline function */
    TypePtr     owner;          /* constructor or method - its class (structure) */
+   TypePtr     enum_cls;       /* enum constant declared in a class (translate.c: Class_name) */
+   int         order;          /* declaration order of a class member (translate.c: constants) */
    bool        implicit;       /* implicitly declared function (call of undeclared function) */
    bool        method;         /* member function (hidden parameter this) */
    bool        Virtual;        /* virtual method */

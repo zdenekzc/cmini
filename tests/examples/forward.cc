@@ -20,10 +20,21 @@ public:
     static const int k = 5;
 };
 
+class EnumLater
+{
+public:
+    int f () { return K + x; }       // K and x are declared later
+    int h (int n = K) { return n; }  // default value: enum constant declared later
+    int x;
+    enum { K = 7 };
+};
+
 int main ()
 {
     Later l;
     Init i;
-    printf ("%d %d %d %d\n", l.f (), l.h (), i.v, i.w);
+    EnumLater e;
+    e.x = 1;
+    printf ("%d %d %d %d %d %d\n", l.f (), l.h (), i.v, i.w, e.f (), e.h ());
     return 0;
 }
