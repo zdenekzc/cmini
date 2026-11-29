@@ -275,6 +275,70 @@ struct PENDING_REC
 static PENDING * * PendingTail = NULL;   /* != NULL => member initializers are postponed */
 static void PendingMemberInits (TypePtr cls, PENDING * list);
 
+/* member initializers (bool x = false;) and default parameter values that may
+   use members declared later in the class - tokens parsed when the class is complete */
+typedef struct LATER_REC LATER;
+struct LATER_REC
+{
+  ObjectPtr   obj;
+  bool        param;      /* true: default parameter value (obj->init), false: member_init */
+  TOKENLIST   tokens;
+  LATER *     next;
+};
+
+static LATER * * LaterTail = NULL;   /* != NULL => the expressions are recorded, not parsed */
+
+static void RecordExpr (TOKENLIST * list)
+/* record the symbols of an expression up to a top-level , ; ) ] } (not consumed) */
+{
+  int depth = 0;
+  list->items = NULL;
+  list->cnt = 0;
+  list->cap = 0;
+
+  for (;;)
+  {
+     if (sy==EOS) Error ("Unexpected end of source in an initializer");
+     if (depth == 0 && (sy==COMMA || sy==SEMICOLON || sy==RPAR || sy==RBRACK || sy==RBRACE))
+        return;
+     if (list->cnt >= list->cap)
+     {
+        TOKEN * old = list->items;
+        list->cap = (list->cap == 0) ? 16 : 2 * list->cap;
+        list->items = (TOKEN *) New (list->cap * sizeof (TOKEN));
+        if (old != NULL) memcpy (list->items, old, list->cnt * sizeof (TOKEN));
+     }
+     SaveToken (&list->items [list->cnt ++]);
+
+     if (sy==LPAR || sy==LBRACK || sy==LBRACE) depth ++;
+     else if (sy==RPAR || sy==RBRACK || sy==RBRACE) depth --;
+     NextSymbol ();
+  }
+}
+
+static void LaterExpr (ObjectPtr obj, bool param)
+/* record a member initializer or a default parameter value */
+{
+  LATER * d = NEW (LATER);
+  d->obj = obj;
+  d->param = param;
+  RecordExpr (&d->tokens);
+  *LaterTail = d;
+  LaterTail = &d->next;
+}
+
+static void ResolveLater (LATER * list)
+/* parse the recorded expressions - all members of the class are known now */
+{
+  for (LATER * d = list; d != NULL; d = d->next)
+  {
+     StartReplay (&d->tokens);
+     ExprPtr e = simple_expr ();
+     if (d->param) d->obj->init = e;
+     else          d->obj->member_init = e;
+  }
+}
+
 void FunctionBody (ObjectPtr object);
 void ConstructorBody (TypePtr cls, ObjectPtr obj);
 
@@ -767,6 +831,9 @@ TypePtr struct_specifier (void)
      PENDING * pending = NULL;
      PENDING * * save_pending = PendingTail;
      PendingTail = NoForward ? &pending : NULL;
+     LATER * later = NULL;
+     LATER * * save_later = LaterTail;
+     LaterTail = NoForward ? NULL : &later;
 
      while (sy!=RBRACE)
      {
@@ -792,6 +859,8 @@ TypePtr struct_specifier (void)
      /* bodies of methods and constructors - once all members of the class are known */
      DeferTail = save_tail;
      PendingTail = save_pending;
+     LaterTail = save_later;
+     ResolveLater (later);               /* member initializers and default values */
      PendingMemberInits (typ, pending);  /* -n: bodies compiled before the class was complete */
      for (DEFERRED * d = deferred; d != NULL; d = d->next)
      {
@@ -1190,7 +1259,8 @@ void ParameterList (TypePtr typ)
         if (sy==ASSIGN)
         {
            NextSymbol ();
-           pobj->init = simple_expr ();
+           if (LaterTail != NULL) LaterExpr (pobj, true);
+           else pobj->init = simple_expr ();
         }
 
         /* add parameter */
@@ -1816,7 +1886,8 @@ void declaration (QueuePtr queue, int opt)
         /* member with initialization in the class:  bool x = false;  - assignment at the start of
            each constructor that does not initialize it (MemberInits) */
         NextSymbol ();
-        obj->member_init = simple_expr ();
+        if (LaterTail != NULL) LaterExpr (obj, false);
+        else obj->member_init = simple_expr ();
      }
      else if (CurrentClass != NULL && storage == Static)
      {

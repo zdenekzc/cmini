@@ -52,8 +52,9 @@ ImplicitInitCtor, HasImplicit, MemberInits, PutBaseInit (decl.c).
     or destructor that is read later (see section 4);
   - members with an initialiser in the class (bool x = false;) that are not in
     the initialiser list of the constructor are assigned by MemberInits (after
-    the other initialisation); PutBaseInit writes the initialisation of the base
-    class.
+    the other initialisation); the initialiser expression is parsed when the
+    class is complete, so it may use members declared later (see section 4);
+    PutBaseInit writes the initialisation of the base class.
 
 3. Default parameter values and overloading
 -------------------------------------------
@@ -73,8 +74,8 @@ ParameterList, CppOverloaded (decl.c).
 4. Deferred bodies of class members
 -----------------------------------
 
-New functions: DeferBody, RecordBlock, PendingMemberInits, ReplaceInPrintList
-(decl.c).
+New functions: DeferBody, RecordBlock, RecordExpr, LaterExpr, ResolveLater,
+PendingMemberInits, ReplaceInPrintList (decl.c).
 
 A method or constructor can use members that are declared after it in the same
 class. C++ allows this, so the body is not compiled at once. DeferBody records
@@ -83,14 +84,17 @@ list (DeferTail). When the class is complete, the recorded tokens are replayed
 and compiled (see section 5). ReplaceInPrintList replaces an entry of the
 print list (the list of declarations that is translated).
 
+A member initializer (bool x = false;) and a default parameter value
+(int level = 0) are complete-class contexts in C++ too. Their symbols are
+recorded (RecordExpr, LaterExpr) and the expression is parsed when the class
+is complete (ResolveLater), so both may use members declared later.
+
 The driver option -n (cmini.bin -n, cmini-translate.bin -n) turns this off:
-DeferTail is not set, so a body is compiled immediately and a member used
-before its declaration is an error (NoForward). Constructor bodies compiled
-this way cannot see the members declared later, but the member initializers
-(bool x = false;) are still applied when the class is complete
-(PendingMemberInits). Default member initializers and default parameter values
-are always parsed in place (decl.c), so they cannot use a member declared
-later.
+DeferTail and LaterTail are not set, so bodies, member initializers and
+default values are compiled immediately and a member used before its
+declaration is an error (NoForward). Constructor bodies compiled this way
+cannot see the members declared later, but the member initializers are still
+applied when the class is complete (PendingMemberInits).
 
 5. Token replay
 ----------------
