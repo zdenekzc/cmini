@@ -24,12 +24,13 @@ long   strtol (const char * s, char * * end, int base);
 double strtod (const char * s, char * * end);
 double atof (const char * s);
 unsigned long strtoul (const char * s, char * * end, int base);
+unsigned long long strtoull (const char * s, char * * end, int base);
 
 #endif
 
 /* tiny-ide: paths and temporary files */
 char *realpath (const char *path, char *resolved);
-int mkstemp (char *template);
+int mkstemp (char *templ);
 
 #endif
 
