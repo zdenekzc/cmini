@@ -3624,6 +3624,11 @@ static bool constValue (ExprPtr expr, long * value)
         case NULLPTR_: * value = 0; return true;
 
         case SIZEOF_:  /* size in bytes according to the memory model of instr.c */
+            if (expr->e2 != NULL && SkipParens (expr->e2)->op == STR)
+            {   /* sizeof ("abc") - array char [4], not the pointer (type StringDef) */
+                * value = (long) strlen (SkipParens (expr->e2)->id) + 1;
+                return true;
+            }
             * value = byteSize (expr->e2 != NULL ? SkipParens (expr->e2)->type : expr->obj->type);
             return true;
 
