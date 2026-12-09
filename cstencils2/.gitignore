@@ -1,0 +1,13 @@
+build
+*.user
+_output
+
+# build artifacts
+*.o
+*.bin
+Makefile
+.qmake.stash
+moc_predefs.h
+moc_*.cpp
+moc_*.h
+ui_*.h
