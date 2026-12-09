@@ -611,12 +611,6 @@ extern size_t strlen (const char *__s)
 extern char *strerror (int __errnum) ;
 extern char *index (const char *__s, int __c)
        ;
-#define PROT_READ 0x1
-#define MAP_PRIVATE 0x02
-#define MAP_FAILED ((void *) -1)
-extern void *mmap (void *__addr, size_t __len, int __prot,
-     int __flags, int __fd, __off_t __offset) ;
-extern int munmap (void *__addr, size_t __len) ;
 #define __S_ISTYPE(mode,mask) (((mode) & __S_IFMT) == (mask))
 #define S_ISDIR(mode) __S_ISTYPE((mode), __S_IFDIR)
 #define S_ISCHR(mode) __S_ISTYPE((mode), __S_IFCHR)
