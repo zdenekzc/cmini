@@ -2727,3 +2727,70 @@ nasm / as / asm64 / pasm 53 OK; tests/vystup.sh: nasm / as / pasm, cmini-asm 31,
 toaruos 20 (after masking objcopy), toaruos-libc 19; toaruos-tools/check.sh 20 OK.
 A new exit-code check revealed objcopy in 15-toaruos: the 6th argument of printf is not in the own
 library (a random value, even in the sample on Linux) => it is compared without it ([a b ?]).
+
+66. 2026-12-16: THE SOURCES OF ToaruOS GIVEN TO cmini (toaru-compile/, 218 of 419)
+===============================================================================
+
+The experiment of /abc/compiler/toaru-compile (the C sources of ToaruOS 2.3.2 given to cmm,
+only objects, nothing linked or run) repeated with cmini - and taken further: the programs
+that compile are linked with the ToaruOS libc and their output in ToaruOS 2.3.2 (QEMU) is
+byte-identical with the original binaries of the system.  The sources: _import/toaruos-src
+(the clone v2.3.2 that /abc/tiny keeps in _import/download/toaruos-src, copied here);
+everything is in toaru-compile/README.md.
+
+1. pasm was extended for the .S files of ToaruOS - the same changes that /abc/compiler/asm
+   (the pasm of the cmm experiment) received on 2026-12-16, ported into this tree:
+   - system instructions (kernel/arch/x86_64, modules): wrmsr, rdmsr, rdtsc, rdtscp, cpuid,
+     ud2, wbinvd, pause, swapgs, iretq, sysret, sysretq, pushfq, popfq, invlpg, fxsave,
+     fxrstor, ldmxcsr, stmxcsr, rdfsbase, rdgsbase, wrfsbase, wrgsbase (key.h, key.c:
+     KeyMax 488 => 511),
+   - MOV CRn, reg / MOV reg, CRn (and DRn) in the 64 bit mode with the prefixes REX
+     (CR8 => REX.R, R8 - R15 => REX.B, MOV CR3, R12 = 41 0F 22 DC): the function MovSpec
+     (inst.c), the control or debug register takes the size of the other operand (Binary),
+     the registers CR4 and CR8 exist (def.c),
+   - the coprocessor in the 64 bit mode: .x64 selects the 80387 too, FWAIT only before the
+     waiting forms (FINIT, FCLEX, FSTSW, ... - WaitForm), FADDP, FMULP, ... without operands,
+   - a segment named as a section (.init segment) is the section of that name, .init and
+     .fini are code (code.c, ElfCodeSeg) - crti.S / crtn.S.
+   Checked by asm/tests/test-system.sh (copied from /abc/compiler/asm, the path of pasm
+   adapted; part of tests/run.sh): every instruction assembled by pasm and by GNU as - 88
+   the same bytes.  Regression: make test-quick, test-asm, tests/run.sh - all pass.
+
+2. toaru-compile/:
+   - gen-toaru.py: for every source a flat header from the ToaruOS headers (gcc -E -dD
+     flattens what the source includes, the generator keeps what the source uses and what it
+     depends on; adapted from mini-commander/cmini/gen_libc.py).  cmini cannot read the
+     headers of a system itself.  The details: no tag rewriting (the sources use struct X
+     themselves), a function whose name is a struct tag (stat, sigaction) is left out of the
+     flat header, extern declarations with several names are split, names built by token
+     pasting in the source (IFF_ ## f with FLAG(UP), B ## x with D(50)) are found as header
+     keys, #define of a keyword (kernel/types.h: #define volatile __volatile__) is dropped,
+     empty replacements of __func__ / __FUNCTION__ / __DATE__ / __TIME__, static inline
+     functions of headers (decodeutf8.h) are kept with their bodies,
+   - syscall.h: the header of ToaruOS with the inline assembly of the system calls replaced -
+     DEFN_SYSCALLn calls __cm_syscall0 .. __cm_syscall5 (toaru-rt.asm, pasm -c),
+   - try-cmini.sh: every .c through cmini.bin -c; the first errors show what cmini lacks.
+     Results: libc 133 of 167 (cmm: 129), lib 10 of 35, apps 52 of 143, linker 0 of 1,
+     kernel 23 of 57, modules 0 of 16 = 218 of 419.  What stops the rest: inline assembly,
+     ..., va_arg, the C99 initializers, __attribute__ in the sources, restrict, the Plan 9
+     anonymous struct embedding (menu.h), one namespace for struct tags and functions
+     (struct stat + stat()), string literals over 255 characters (STR_SIZE),
+   - gas2pasm.py (taken from /abc/compiler/toaru-compile): the .S files of ToaruOS rewritten
+     to the syntax of pasm.  crt0.S: the bytes of .text identical with GNU as; crti.S,
+     crtn.S: the same sections .init / .fini; kernel/arch/x86_64/irq.S: the same instructions
+     (pasm writes 5 byte jumps where GNU as shortens them to 2).
+
+3. What runs: cat, head, wc, strings, basename of the ToaruOS sources, compiled by cmini
+   (pasm objects, -c) and linked by the static linker of pasm (pasm -k) with the ToaruOS
+   libc of the release ISO (/abc/tiny/_build/toaru-lib, mklibc.sh of /abc/tiny) - in
+   ToaruOS 2.3.2 in QEMU (the ramdisk of the ISO with the programs under /extras, booted by
+   toaruos-tools/toaru-vm.sh) their output is byte-identical with /bin/cat, /bin/head, ...
+   (cmp in the guest).  Also libc/unistd/write.c - a source of the libc itself - was compiled
+   by cmini and linked in place of the write of libc.a: DEFN_SYSCALL3(write, ...) is the
+   __cm_syscall3 of toaru-rt.o, the program wrote its message through it in the guest.
+
+   NOTE for cmini -L: in that mode (pasm as the only linker, crt0.o from the command line)
+   an extern variable of the headers gets its own zero-initialized copy (stdout => NULL,
+   fputc crashes).  Through -c + pasm -k the undefined references stdout, optind, errno
+   are resolved by libc.a - the right thing for the sources of ToaruOS.  The applications
+   above are linked that way.
