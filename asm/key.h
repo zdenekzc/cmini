@@ -77,6 +77,10 @@ enum keyword
    /* x86-64 */
    iCdqe, iCmpsq, iCqo, iJrcxz, iLodsq, iMovsq,
    iMovsxd, iScasq, iStosq, iSyscall,
+   /* system instructions (ToaruOS: kernel/arch/x86_64) */
+   iCpuid, iFxrstor, iFxsave, iInvlpg, iIretq, iLdmxcsr, iPause, iPopfq,
+   iPushfq, iRdfsbase, iRdgsbase, iRdmsr, iRdtsc, iRdtscp, iStmxcsr, iSwapgs,
+   iSysret, iSysretq, iUd2, iWbinvd, iWrfsbase, iWrgsbase, iWrmsr,
    /* SSE, SSE2 (scalar operations, XMM registers) */
    iAddsd, iAddss, iAndnpd, iAndnps, iAndpd, iAndps, iComisd, iComiss,
    iCvtsd2si, iCvtsd2ss, iCvtsi2sd, iCvtsi2ss, iCvtss2sd, iCvtss2si,
@@ -118,7 +122,7 @@ enum keyword
 typedef enum keyword keyword;    /* C: enum name is not a type (asmlist.c) */
 #endif
 
-#define KeyMax 488
+#define KeyMax 511
 
 typedef struct
 {

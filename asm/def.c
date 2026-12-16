@@ -509,8 +509,9 @@ static void InitDisp (void)
    DispStd = Enter (1, KeyMax);
    EnterRegs ();
 
-   for (int i = 0; i <= 3; i++)
+   for (int i = 0; i <= 8; i++)
    {
+      if (i >= 5 && i <= 7) continue;   /* CR0, CR2, CR3, CR4 and CR8 (x86-64: task priority) */
       snprintf (n, sizeof (n), "CR%d", i);
       EnterSpec (n, cr, i);
    }

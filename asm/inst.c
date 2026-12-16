@@ -98,9 +98,12 @@ static card    w;
 
 /************************** INSTRUCTION ENCODING **************************/
 
+static bool WaitForm = false;   /* FINIT, FCLEX, FSTSW, FSTCW, FSTENV, FSAVE, FDISI, FENI */
+
 static void PrepInst (void)
 {
    Wait     = false;
+   WaitForm = false;
    InstPref = iNothing;
    AddrPref = false;
    DataPref = false;
@@ -120,7 +123,10 @@ static void PrepInst (void)
 
 static void PutInst (void)
 {
-   if (Wait) Put (0x9B, '/');
+   /* FWAIT before an instruction of the coprocessor: needed by the 8087 only. From the 80287
+      on the processor waits itself - only the waiting forms (FINIT, FCLEX, FSTSW, FSTCW,
+      FSTENV, FSAVE) keep the prefix, it is what makes them differ from FNINIT, ... */
+   if (Wait && (coproc <= i87 || WaitForm)) Put (0x9B, '/');
 
    switch (InstPref)
    {
@@ -598,6 +604,7 @@ static void Choose (Intel p)
    if (p <= LastProc) proc = p;
    else coproc = p;
    if (p == i386 || p == i64 || p == i387) Any386 = true;
+   if (p == i64) coproc = i387;   /* x86-64 always has the floating point unit */
 }
 
 static void Check (Intel p)
@@ -740,6 +747,10 @@ static void Binary (void)
    Separator ();
    Expression (&b);
 
+   /* a control or debug register has the size of the other operand (MOV CR3, RAX) */
+   if (a.sort == cr || a.sort == dr || a.sort == tr) a.typ = b.typ;
+   if (b.sort == cr || b.sort == dr || b.sort == tr) b.typ = a.typ;
+
    if (a.typ == any && b.typ == any) AsmError (UndefSize);
    if (a.typ == any) a.typ = b.typ;
    if (b.typ == any) b.typ = a.typ;
@@ -785,6 +796,21 @@ static void Func (card ic, card ap)
 
 /* data transfer */
 
+static void MovSpec (card ic, card n, ExprRec r)
+/* MOV CRn, reg / MOV reg, CRn (also DRn). The general register is always the whole one:
+   32 bits, or 64 bits in a USE64 segment - no REX.W is written there. CR8 and R8 - R15 need
+   the prefix REX: REX.R is bit 3 of the number of the control register, REX.B of the
+   general one (MOV CR3, R12 = 41 0F 22 DC, MOV RAX, CR8 = 44 0F 20 C0). */
+{
+   if (r.typ != (x64 ? qword : dword)) AsmError (BadSize);
+   if (n >= 8)
+   {
+      if (! x64) AsmError (Only64);
+      RexR = true;
+   }
+   InsM (i386, any, ic, n & 7, r);
+}
+
 static void Move (void)
 {
    const card MemReg = 0x88;   /* w */
@@ -823,8 +849,8 @@ static void Move (void)
                           InsI  (i86, a.typ, RegImm + 8*w + seqB (a.rx), b, a.typ);
                        break;
             case seg:  InsRM (i86, any, MemSeg, b.rx, a); break;
-            case cr:   InsM  (i386, any, RegCr, b.ceil, a); break;
-            case dr:   InsM  (i386, any, RegDr, b.ceil, a); break;
+            case cr:   MovSpec (RegCr, b.ceil, a); break;
+            case dr:   MovSpec (RegDr, b.ceil, a); break;
             case tr:   InsM  (i386, any, RegTr, b.ceil, a); break;
             default:   AsmError (BadSort);
          }
@@ -857,7 +883,7 @@ static void Move (void)
       case cr:
          switch (b.sort)
          {
-            case reg:  InsM (i386, any, CrReg, a.ceil, b); break;
+            case reg:  MovSpec (CrReg, a.ceil, b); break;
             default:   AsmError (BadSort);
          }
          break;
@@ -865,7 +891,7 @@ static void Move (void)
       case dr:
          switch (b.sort)
          {
-            case reg:  InsM (i386, any, DrReg, a.ceil, b); break;
+            case reg:  MovSpec (DrReg, a.ceil, b); break;
             default:   AsmError (BadSort);
          }
          break;
@@ -1692,6 +1718,7 @@ static void Bin (card op1, card op2)
 static void BinP (card op)
 {
    Wait = true;
+   if (CurSy == EOL) { Normal (6, op, st1); return; }   /* no parameters: FADDP ST(1), ST */
    Expression (&a);
    if (a.sort != st) AsmError (BadSort);
    if (CurSy != EOL)
@@ -2033,9 +2060,29 @@ static void SendD (card ic)
    Ins (i386, dword, ic);
 }
 
+static void SysMem (card ic, card ap)
+/* INVLPG m, FXSAVE m, FXRSTOR m, LDMXCSR m, STMXCSR m: a memory operand of any size */
+{
+   Expression (&a);
+   if (a.sort != mem) AsmError (BadSort);
+   InsM (i386, any, ic, ap, a);
+}
+
+static void FsGsBase (card ap)
+/* RDFSBASE r, RDGSBASE r, WRFSBASE r, WRGSBASE r:  F3 [REX] 0F AE /ap, r32 or r64 */
+{
+   Need64 ();
+   Expression (&a);
+   if (a.sort != reg || (a.typ != dword && a.typ != qword)) AsmError (BadSort);
+   InstPref = iRep;   /* the prefix F3 */
+   InsM (i64, a.typ == qword ? qword : any, 0x0FAE, ap, a);
+}
+
 static void Select (keyword i)
 {
    if (x64 && Invalid64 (i)) AsmError (Inv64);
+   WaitForm = i == iFinit || i == iFclex || i == iFstsw || i == iFstcw || i == iFstenv ||
+              i == iFsave || i == iFdisi || i == iFeni || i == iWait || i == iFwait;
 
    switch (i)
    {
@@ -2318,6 +2365,31 @@ static void Select (keyword i)
       case iScasq:    SendQ (0xAF); break;
       case iStosq:    SendQ (0xAB); break;
       case iSyscall:  Need64 (); Ins (i64, any, 0x0F05); break;
+
+      /* system instructions (kernel of ToaruOS; checked against GNU as: asm/test-system.sh) */
+      case iCpuid:    Ins (i386, any, 0x0FA2); break;
+      case iRdmsr:    Ins (i386, any, 0x0F32); break;
+      case iWrmsr:    Ins (i386, any, 0x0F30); break;
+      case iRdtsc:    Ins (i386, any, 0x0F31); break;
+      case iRdtscp:   Ins (i386, any, 0x0F01); Put (0xF9, ' '); break;
+      case iUd2:      Ins (i386, any, 0x0F0B); break;
+      case iWbinvd:   Ins (i386, any, 0x0F09); break;
+      case iPause:    Ins (i86,  any, 0xF390); break;
+      case iInvlpg:   SysMem (0x0F01, 7); break;
+      case iFxsave:   SysMem (0x0FAE, 0); break;
+      case iFxrstor:  SysMem (0x0FAE, 1); break;
+      case iLdmxcsr:  SysMem (0x0FAE, 2); break;
+      case iStmxcsr:  SysMem (0x0FAE, 3); break;
+      case iSwapgs:   Need64 (); Ins (i64, any, 0x0F01); Put (0xF8, ' '); break;
+      case iIretq:    SendQ (0xCF); break;
+      case iSysret:   Need64 (); Ins (i64, any, 0x0F07); break;
+      case iSysretq:  SendQ (0x0F07); break;
+      case iPushfq:   Need64 (); Ins (i64, any, 0x9C); break;
+      case iPopfq:    Need64 (); Ins (i64, any, 0x9D); break;
+      case iRdfsbase: FsGsBase (0); break;
+      case iRdgsbase: FsGsBase (1); break;
+      case iWrfsbase: FsGsBase (2); break;
+      case iWrgsbase: FsGsBase (3); break;
 
       case iF2xm1:    Fce   (6, 0); break;                /* intel 87 */
 

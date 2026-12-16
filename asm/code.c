@@ -1291,7 +1291,9 @@ static const char * ElfSymName (TreePtr t)
 
 static bool ElfCodeSeg (TreePtr seg)
 {
-   return strstr (seg->name, "CODE") != NULL || strstr (seg->name, "TEXT") != NULL;
+   /* (.init and .fini: the code run before and after main, crti.o / crtn.o) */
+   return strstr (seg->name, "CODE") != NULL || strstr (seg->name, "TEXT") != NULL ||
+          strcmp (seg->name, ".INIT") == 0 || strcmp (seg->name, ".FINI") == 0;
 }
 
 /* segment EH_FRAME => section .eh_frame (CFI for unwind, see cmm/instr-pasm.cc) */
@@ -1375,6 +1377,8 @@ static void CloseElfObj (void)
       if (ElfArraySeg (segs [i]) == 14) strcpy (name, ".init_array");
       else if (ElfArraySeg (segs [i]) == 15) strcpy (name, ".fini_array");
       else if (ElfEhFrameSeg (segs [i])) strcpy (name, ".eh_frame");
+      /* a segment named as a section (.init, .fini, .rodata.x): the section has that name */
+      else if (lower [0] == '.') snprintf (name, sizeof (name), "%s", lower);
       else if (code && ! text_used) { strcpy (name, ".text"); text_used = true; }
       else if (! code && ! data_used) { strcpy (name, ".data"); data_used = true; }
       else snprintf (name, sizeof (name), "%s.%s", code ? ".text" : ".data", lower);

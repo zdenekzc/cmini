@@ -11,6 +11,9 @@
 #
 #   sh tests/run.sh [PASM]      PASM implicitne ../pasm.bin (relativne k tomuto adresari)
 #   ASM_OUTPUT=adresar          vystupy (implicitne ../../_build/asm/tests): pasm/, ref/, nasm/
+#
+#   4. systemove instrukce a instrukce koprocesoru v 64bitovem rezimu (pridane
+#      pro ToaruOS, test-system.sh) proti GNU as
 [ -n "$1" ] && { PASM=$(realpath "$1") || exit 2; }
 [ -n "$PASM_REF" ] && { PASM_REF=$(realpath "$PASM_REF") || exit 2; }
 [ -n "$ASM_OUTPUT" ] && { mkdir -p "$ASM_OUTPUT" && ASM_OUTPUT=$(realpath "$ASM_OUTPUT") || exit 2; }
@@ -199,6 +202,12 @@ else
    else
       echo "FAIL  hlaseni -M / -W: $r1 / $r2"; fail=1
    fi
+fi
+
+# system instructions and the coprocessor in the 64 bit mode (ToaruOS) against GNU as
+if [ -x ./test-system.sh ]; then
+   echo "--- test-system"
+   sh ./test-system.sh | sed 's/^/  /' | grep -v "^  $" || fail=1
 fi
 
 [ $fail = 0 ] && echo "vsechny testy prosly" || echo "NEKTERE TESTY SELHALY"
