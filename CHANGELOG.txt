@@ -2794,3 +2794,26 @@ everything is in toaru-compile/README.md.
    fputc crashes).  Through -c + pasm -k the undefined references stdout, optind, errno
    are resolved by libc.a - the right thing for the sources of ToaruOS.  The applications
    above are linked that way.
+
+67. 2026-12-16: toaru-compile - THE ROADMAP TO THE GRAPHICAL DESKTOP, AND TINYCC FOR COMPARISON
+==============================================================================================
+
+Two additions to the experiment of chapter 66 (toaru-compile/README.md):
+
+1. "What cmini would need for the graphical desktop": the missing pieces as three levels -
+   (A) the graphical session compiled by cmini (libc and kernel from the ISO): one namespace
+   for struct tags and functions (struct stat vs stat(), terminal/panel/menu), the Plan 9
+   anonymous struct embedding of menu.h, variadic macros of the preprocessor (TRACE),
+   __attribute__ in the sources, the C99 initializers, string literals over STR_SIZE, va_arg,
+   (B) the whole userland including libc: va_arg in the generator, the inline assembly of
+   memcpy/memset/setjmp/math replaced, (C) the kernel: inline assembly, __seg_gs of this_core,
+   __sync_* atomics, bit fields, the link layout of the kernel.
+
+2. toaru-compile/try-tcc.sh - the same experiment with the cross TinyCC of /abc/tiny
+   (x86_64-toaru-tcc 0.9.28-toaru): libc 160 of 167, lib 31 of 35, apps 139 of 143, linker
+   1 of 1, kernel 15 of 57, modules 5 of 16.  The graphical desktop (compositor, glogin,
+   init, panel, session, yutani, kbd, decorations, menu, ...) compiles with tcc; what fails
+   in the userland are the dummy limits.h of ToaruOS (LONG_MAX, ...), xmmintrin.h (tcc does
+   not ship the gcc intrinsics), local functions (a gcc extension) and two x87 details.
+   The kernel does not go through tcc - its inline assembly is too much for the built-in
+   assembler of tcc.

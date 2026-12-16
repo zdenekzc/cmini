@@ -13,6 +13,7 @@ The sources: `_import/toaruos-src` (the clone v2.3.2 that `/abc/tiny` keeps in
 | file | |
 |---|---|
 | `try-cmini.sh` | every `.c` of the given directories through `cmini.bin -c`; table of the first errors; results in `_build/toaru` (X.o, X.log, summary.txt) |
+| `try-tcc.sh` | the same experiment with the cross TinyCC of /abc/tiny (x86_64-toaru-tcc); results in `_build/toaru-tcc` |
 | `gen-toaru.py` | for every source a flat header from the ToaruOS headers (`_build/toaru/w/<name>/toaru-cmini.h`): gcc -E -dD flattens what the source includes, the generator keeps what it uses; cmini does not read the headers of a system itself (GNU extensions it cannot handle) |
 | `syscall.h` | `syscall.h` of ToaruOS with the inline assembly of the system calls replaced: `DEFN_SYSCALLn` calls `__cm_syscall0` .. `__cm_syscall5` |
 | `toaru-rt.asm` | those functions in the syntax of pasm (the moves of the gcc constraints, then `syscall`); `pasm -c toaru-rt.asm` |
@@ -115,3 +116,80 @@ Converted and assembled (`pasm -c`): `libc/arch/x86_64/crt0.S` - the bytes of
 sections `.init` / `.fini` and instructions; `kernel/arch/x86_64/irq.S` - the
 same instructions, only the jumps are 5 bytes long where GNU as shortens them
 to 2.
+
+## What cmini would need for the graphical desktop
+
+What "ToaruOS with a graphical desktop" can mean, in three levels of difficulty.
+The linking itself already works (static, `pasm -k`, the ramdisk of "Running in
+ToaruOS"), so only the compiler is in the way.
+
+### A. The graphical session compiled by cmini (libc and kernel from the ISO) - the realistic goal
+
+The userland of the desktop: compositor, glogin, init, panel, terminal + the
+libraries lib/ (yutani, graphics, text, kbd, decorations, menu, termemu, ...).
+What stops them today (the first errors of try-cmini.sh), by impact:
+
+| cmini lacks | blocks (first error of the source) | effort |
+|---|---|---|
+| one namespace for struct tags, functions and variables of C (struct stat vs stat(), a variable tm vs struct tm, an enum value vs a struct) | terminal, panel, menu, stat, sigaction, strftime, graphics | middle - the symbol table (decl.c) |
+| Plan 9 anonymous struct embedding (struct MenuEntry; as a member, -fplan9-extensions) | everything using toaru/menu.h | middle - parser + generator |
+| preprocessor: macros with `...` and `##__VA_ARGS__` (GNU variadic macros - toaru/trace.h TRACE) | glogin, init, live-session, cursor-off; the calls of fprintf already work | small - lexer.c |
+| `__attribute__((...))` in the sources (packed, constructor, malloc, unused) | graphics.c (BITMAPINFOHEADER packed!), png, icon_cache, main, dlfcn | small - skip it in the parser |
+| C99 initializers: `.field =`, `[INDEX] =`, an array without a size in an initializer | decorations, stdio.c, localeconv, about-dialog, elf64 | middle - decl.c + sizes in instr.c |
+| string literals over 255 characters (STR_SIZE of lex.h) | compositor.c fails on line 92 already | trivial - one line |
+| `va_arg` / function definitions with `...` | yutani.c:613 (a bystander of yutani), all of libc printf (level B) | bigger - the register save area of SysV in instr.c |
+| `L"..."` wide literals | termemu | small |
+| compound literals `(char*[]){...}` | init (start_options) | small |
+| SSE intrinsics `_mm_*` (emmintrin.h) | jpeg (graphics.c only includes it in a debug path) | big - or a C decoder (inflate.c compiles) |
+| pointer && string (assert(x && "msg")) | lib/list.c and everything with assert | small |
+
+(The flat header generator has gaps of its own, not cmini: text.c and rline.c
+quote-include <toaru/text.h> without a shim; sort needs lib/list.c.)
+
+### B. The whole userland including libc compiled by cmini
+
+Besides A: `va_arg` in the generator (printf, scanf, open), the inline assembly
+of libc replaced (memcpy/memset: rep movsb, setjmp, x87 of math.c - either C
+versions, or inline asm in cmini with the syntax of pasm, which would help the
+kernel too), `__builtin_inf`/`__builtin_nan`, long decimal literals.
+
+### C. The kernel and the modules compiled by cmini (the whole OS from one compiler)
+
+The hardest part (23 of 57 kernel sources today, the boot files not among
+them): inline assembly everywhere (context switch, IRQ stubs, lgdt/lidt, I/O
+ports), `__seg_gs` addressing of this_core, `__sync_*` atomics, bit fields
+(shm.c, page descriptors of mmu.c), the link layout of the kernel (higher
+half 0xFFFFFFFF80000000, the multiboot header - the pasm linker writes only
+ET_EXEC from 0x3F000000 today), bootstrap.S in 16/32 bit code (pasm has
+USE16/USE32, gas2pasm does not convert .code16/.code32).
+
+## The same experiment with TinyCC (try-tcc.sh)
+
+The cross TinyCC of /abc/tiny (x86_64-toaru-tcc 0.9.28-toaru, built by
+mktcc.sh with the headers and libc.a of the release ISO) reads the ToaruOS
+headers itself - no flat header needed:
+
+| directory | tcc | cmini |
+|---|---|---|
+| libc | 160 of 167 | 133 of 167 |
+| lib | 31 of 35 | 10 of 35 |
+| apps | 139 of 143 | 52 of 143 |
+| linker | 1 of 1 | 0 of 1 |
+| kernel | 15 of 57 | 23 of 57 |
+| modules | 5 of 16 | 0 of 16 |
+
+**The graphical desktop compiles with TinyCC**: compositor, glogin, init,
+panel, session, yutani, kbd, decorations, menu, ... all OK.  What fails in the
+userland is small (and would be even smaller with a limits.h of values and
+-I of the source root, both are artifacts of the dummy limits.h and of the
+include paths, not of tcc):
+
+* LONG_MAX / ULONG_MAX / UCHAR_MAX / CHAR_BIT undeclared (7 sources) - the
+  limits.h of ToaruOS is a dummy and tcc does not predefine the values of gcc;
+* `xmmintrin.h` not found (graphics.c, jpeg.c) - tcc does not ship the gcc
+  intrinsic headers (the intrinsics themselves it does not have either);
+* local functions (file-browser, package-manager - a gcc extension);
+* setjmp.c: the AT&T opcode `jmpq`, math.c: the x87 constraint 't'.
+
+The kernel does not go through tcc: the inline assembly of the kernel (52
+sources ";' expected") - the built-in assembler of tcc knows less than gcc's.
