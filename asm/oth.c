@@ -310,7 +310,10 @@ void EndsDir (void)
       if ((bin || !o->Seg32) && ip > k64) AsmError (SegTooLong);
       if (elf && !o->Seg32) AsmError (ElfUse16);
       if (elf && o->align == AbsSeg) AsmError (ElfAbsSeg);
-      if (eobj && !o->Seg64) AsmError (EobjUse64);
+      /* eobj (relocatable ELF64): USE16/USE32 segments are allowed - a section is only
+         bytes, the kernel of ToaruOS has 16 and 32 bit startup code in .shit (bootstrap);
+         the COFF object (-m, also eobj) keeps requiring USE64 */
+      if (cobj && !o->Seg64) AsmError (EobjUse64);
       if (eobj && o->align == AbsSeg) AsmError (ElfAbsSeg);
       if (o->SegLen < ip) o->SegLen = ip;
    }

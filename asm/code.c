@@ -831,11 +831,15 @@ static void OpenElf (void)
 
    ElfObj = eobj;
 
-   /* ELF32 or ELF64 - all segments must be the same */
+   /* ELF32 or ELF64 - all segments must be the same.  A relocatable object (-c) may
+      mix them: the sections are only bytes, the kernel of ToaruOS has 16 and 32 bit
+      startup code next to the 64 bit one (bootstrap, .shit of ap-bootstrap.pasm). */
    Elf64 = SegHead.first != NULL && SegHead.first->data->ope.Seg64;
-   if (ElfObj && SegHead.first != NULL && ! Elf64) Abort (EobjUse64);
-   for (ref = SegHead.first; ref != NULL; ref = ref->next)
-      if (ref->data->ope.Seg64 != Elf64) Abort (ElfMixed);
+   if (ElfObj)
+      Elf64 = true;             /* the object is always ELF64 (relocations of x86-64) */
+   if (! ElfObj)
+      for (ref = SegHead.first; ref != NULL; ref = ref->next)
+         if (ref->data->ope.Seg64 != Elf64) Abort (ElfMixed);
    /* Image base: Linux 0x400000 (ELF64) / 0x08048000 (ELF32),
       ToaruOS 0x3F000000 - the reason and measurement at the definition of ElfBase64Toaru.
       A relocatable object (-c) has no base, the linker determines it. */
@@ -855,7 +859,9 @@ static void OpenElf (void)
    {
       ExprRec * o = &ref->data->ope;
 
-      if (! o->Seg32) Abort (ElfUse16);
+      /* a USE16 segment is allowed in a relocatable object (-c): only bytes again,
+         see the note at the definition of Elf64 (ap-bootstrap.pasm) */
+      if (! o->Seg32 && ! ElfObj) Abort (ElfUse16);
       if (o->align == AbsSeg) Abort (ElfAbsSeg);
       if (o->SegInx != ElfCnt + 1) Abort (Bug);
 
