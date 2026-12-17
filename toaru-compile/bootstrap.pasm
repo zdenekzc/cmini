@@ -210,15 +210,16 @@ realm64:
 continue2:
         cli
         cld
-        mov     dx, 3F8h                ; toaru-compile DEBUG: X on COM1
+        mov     eax, 0F00000h            ; toaru-compile DEBUG: X to the debug memory
+        mov     byte ptr [eax], 'X'
+        mov     dx, 3F8h                ; ... and to COM1
         mov     al, 'X'
-        out     dx, al                             ; DF=0: tcc copies the va_list by movsq, gcc code
+        out     dx, al
+                             ; DF=0: tcc copies the va_list by movsq, gcc code
                                         ; never relies on the direction flag of the BIOS
-        ; the SSE on: tcc saves the xmm registers in the prologue of every function with
-        ; ... (gcc builds the kernel with -mgeneral-regs-only and needs nothing like this)
         mov     rax, cr0
-        and     eax, 0FFFDh             ; EM off
-        or      eax, 10h                ; MP on
+        and     ax, 0FFFDh               ; EM off - 16 BIT like gcc (and $0xFFFD, %ax):
+        or      ax, 10h                  ; MP on - 32-bit AND would clear PG (bit 31)!
         mov     cr0, rax
         mov     rax, cr4
         or      rax, 600h               ; OSFXSR | OSXMMEXCPT
@@ -226,13 +227,15 @@ continue2:
         push    1F80h
         ldmxcsr qword ptr [rsp]
         add     rsp, 8
+        mov     eax, 0F00001h            ; toaru-compile DEBUG: Z after the whole SSE setup
+        mov     byte ptr [eax], 'Z'
+        mov     dx, 3F8h
+        mov     al, 'Z'
+        out     dx, al
         pop     rcx
         pop     rdi
         pop     rsi
         pop     rdx
-        mov     dx, 3F8h                ; toaru-compile DEBUG: Z before kmain
-        mov     al, 'Z'
-        out     dx, al
         call    near ptr kmain
 bs_halt:
         cli

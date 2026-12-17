@@ -317,34 +317,6 @@ F = "kernel/sys/process.c"
 patch(F, """	asm volatile ("" ::: "memory");""",
 """	/* barrier of gcc - not needed */""", 1)
 
-# ---------------------------------------------------------------- smp.c (MSR, cpuid, pause, tsc)
-F = "kernel/arch/x86_64/smp.c"
-add_decl(F)
-patch(F, """static inline uint64_t read_tsc(void) {
-	uint32_t lo, hi;
-	asm volatile ( "rdtsc" : "=a"(lo), "=d"(hi) );
-	return ((uint64_t)hi << 32) | (uint64_t)lo;
-}""",
-"""static inline uint64_t read_tsc(void) {
-	return __arch_rdtsc();
-}""")
-patch(F, """#define cpuid(in,a,b,c,d) do { asm volatile ("cpuid" : "=a"(a),"=b"(b),"=c"(c),"=d"(d) : "a"(in)); } while(0)""",
-"""#define cpuid(in,a,b,c,d) do { unsigned _r[4]; __arch_cpuid((in),_r); (a)=_r[0]; (b)=_r[1]; (c)=_r[2]; (d)=_r[3]; } while(0)""")
-patch(F, """		do { asm volatile ("pause" : : : "memory"); } while (!_ap_startup_flag);""",
-"""		do { __arch_pause(); } while (!_ap_startup_flag);""")
-patch(F, """	asm volatile ("rdmsr" : "=d"(efer_hi), "=a"(efer_lo) : "c"(0xc0000080));    /* Read current EFER */
-	asm volatile ("wrmsr" : : "c"(0xc0000080), "d"(efer_hi), "a"(efer_lo | 1)); /* Enable SYSCALL/SYSRET in EFER */
-	asm volatile ("wrmsr" : : "c"(0xC0000081), "d"(0x1b0008), "a"(0));          /* Set segment bases in STAR */
-	asm volatile ("wrmsr" : : "c"(0xC0000082),                                  /* Set SYSCALL entry point in LSTAR */
-	              "d"((uintptr_t)&syscall_entry >> 32),
-	              "a"((uintptr_t)&syscall_entry & 0xFFFFffff));
-	asm volatile ("wrmsr" : : "c"(0xC0000084), "d"(0), "a"(0x700));             /* SFMASK: Direction flag, interrupt flag, trap flag are all cleared */""",
-"""	{ uint64_t v = __arch_rdmsr(0xc0000080); efer_lo = (uint32_t)v; efer_hi = (uint32_t)(v >> 32); }
-	__arch_wrmsr(0xc0000080, ((uint64_t)efer_hi << 32) | (efer_lo | 1));        /* Enable SYSCALL/SYSRET in EFER */
-	__arch_wrmsr(0xC0000081, ((uint64_t)0x1b0008 << 32));                       /* Set segment bases in STAR */
-	__arch_wrmsr(0xC0000082, (uint64_t)(uintptr_t)&syscall_entry);               /* Set SYSCALL entry point in LSTAR */
-	__arch_wrmsr(0xC0000084, 0x700);                                            /* SFMASK: Direction flag, interrupt flag, trap flag are all cleared */""")
-
 # ---------------------------------------------------------------- smp.c: the AP trampoline (externs)
 patch("kernel/arch/x86_64/smp.c", """extern char _ap_bootstrap_start[];
 extern char _ap_bootstrap_end[];
@@ -401,56 +373,6 @@ patch("kernel/vfs/console.c", """	if (*fmt == '\\a') {
 		write_console(1, (uint8_t*)" ");
 	}""")
 
-# ---------------------------------------------------------------- cmos.c
-F = "kernel/arch/x86_64/cmos.c"
-add_decl(F)
-patch(F, """	asm volatile ( "rdtsc" : "=a"(lo), "=d"(hi) );""",
-"""	{ uint64_t t = __arch_rdtsc(); lo = (uint32_t)t; hi = (uint32_t)(t >> 32); }""")
-# arch_clock_initialize: the calibration of the TSC by the one-shot of the PIT, in C
-import re as _re
-_p = os.path.join(SRC, "kernel/arch/x86_64/cmos.c")
-_s = open(_p, encoding="utf-8", errors="replace").read()
-_new = _re.sub(
-    r"\tuintptr_t end_lo, end_hi;\n\tuint32_t start_lo, start_hi;\n\tasm volatile \(.*?\n\t\);",
-    "\tuint64_t _start, _end;\n"
-    "\t{ /* toaru-compile: the one-shot of the PIT in C (inportb/outportb), the TSC by kernel-rt.asm */\n"
-    "\t\tuint8_t _v = inportb(0x61);\n"
-    "\t\toutportb(0x61, (_v & 0xDD) | 0x01);      /* gate channel 2 */\n"
-    "\t\toutportb(0x43, 0xB2);                   /* one-shot, low/high next */\n"
-    "\t\toutportb(0x42, 0x9B);\n"
-    "\t\t(void)inportb(0x60);\n"
-    "\t\toutportb(0x42, 0x2E);                   /* 0x2E9B = 10 ms */\n"
-    "\t\t_v = inportb(0x61);\n"
-    "\t\toutportb(0x61, _v & 0xDE);              /* re-enable */\n"
-    "\t\toutportb(0x61, (_v & 0xDE) | 0x01);      /* pulse high */\n"
-    "\t\t_start = __arch_rdtsc();\n"
-    "\t\t_v = inportb(0x61) & 0x20;\n"
-    "\t\tif (_v) { while (inportb(0x61) & 0x20) ; }\n"
-    "\t\telse     { while (!(inportb(0x61) & 0x20)) ; }\n"
-    "\t\t_end = __arch_rdtsc();\n"
-    "\t}\n"
-    "\tuintptr_t end = (uintptr_t)_end, start = (uintptr_t)_start;", _s, count=1, flags=_re.S)
-_new = _new.replace(
-    "\n\tuintptr_t end   = ((end_hi & 0xFFFFffff)   << 32) | (end_lo & 0xFFFFffff);\n"
-    "\tuintptr_t start = ((uintptr_t)(start_hi & 0xFFFFffff) << 32) | (start_lo & 0xFFFFffff);", "", 1)
-if _new == _s:
-    sys.exit("patch-kernel.py: cmos.c: arch_clock_initialize not found")
-open(_p, "w").write(_new)
-print("  %-38s clock_init" % "kernel/arch/x86_64/cmos.c")
-
-# ---------------------------------------------------------------- string.c (rep movsb -> C)
-F = "kernel/misc/string.c"
-patch(F, """	asm volatile("rep movsb"
-	            : : "D"(dest), "S"(src), "c"(n)
-	            : "flags", "memory");""",
-"""	/* toaru-compile: rep movsb - neither tcc nor cmini reads the inline assembly */
-	for (size_t i = 0; i < n; i++) ((char*)dest)[i] = ((const char*)src)[i];""")
-
-# ---------------------------------------------------------------- process.c (empty barriers)
-F = "kernel/sys/process.c"
-patch(F, """	asm volatile ("" ::: "memory");""",
-"""	/* barrier of gcc - not needed */""", 1)
-
 # ---------------------------------------------------------------- smp.c (MSR, cpuid, pause, tsc)
 F = "kernel/arch/x86_64/smp.c"
 add_decl(F)
@@ -478,62 +400,6 @@ patch(F, """	asm volatile ("rdmsr" : "=d"(efer_hi), "=a"(efer_lo) : "c"(0xc00000
 	__arch_wrmsr(0xC0000081, ((uint64_t)0x1b0008 << 32));                       /* Set segment bases in STAR */
 	__arch_wrmsr(0xC0000082, (uint64_t)(uintptr_t)&syscall_entry);               /* Set SYSCALL entry point in LSTAR */
 	__arch_wrmsr(0xC0000084, 0x700);                                            /* SFMASK: Direction flag, interrupt flag, trap flag are all cleared */""")
-
-# ---------------------------------------------------------------- smp.c: the AP trampoline (externs)
-patch("kernel/arch/x86_64/smp.c", """extern char _ap_bootstrap_start[];
-extern char _ap_bootstrap_end[];
-extern char _ap_bootstrap_gdtp[];
-extern char _ap_premain[];""",
-"""extern char _ap_bootstrap_start[];
-extern char _ap_bootstrap_end[];
-extern char _ap_bootstrap_gdtp[];
-extern char _ap_premain[];
-extern char _ap_pml4_imm[];  /* toaru-compile: ap-bootstrap.pasm */
-extern char _ap_jmp_imm[];   /* toaru-compile: ap-bootstrap.pasm */""")
-
-# ---------------------------------------------------------------- smp.c: the AP trampoline
-# the naked functions with the .code16 asm become ap-bootstrap.pasm (pasm); the magic
-# byte offsets 0xb and 0x37 of the original are the labels _ap_pml4_imm and _ap_jmp_imm
-import re as _re
-F = "kernel/arch/x86_64/smp.c"
-_p = os.path.join(SRC, F)
-_s = open(_p, encoding="utf-8", errors="replace").read()
-_new = _re.sub(
-    r"__attribute__\(\(used\)\)\n__attribute__\(\(naked\)\)\nstatic void __ap_bootstrap\(void\) \{.*?\n\}",
-    "/* toaru-compile: the AP startup code is in ap-bootstrap.pasm (pasm) */", _s, count=1, flags=_re.S)
-_new = _re.sub(
-    r"__attribute__\(\(used\)\)\n__attribute__\(\(naked\)\)\nstatic void __ap_bootstrap_landing\(void\) \{.*?\n\}",
-    "/* toaru-compile: _ap_premain is in ap-bootstrap.pasm (pasm) */", _new, count=1, flags=_re.S)
-if _new == _s:
-    sys.exit("patch-kernel.py: smp.c: the AP trampolines not found")
-open(_p, "w").write(_new)
-print("  %-38s ap_trampoline" % "kernel/arch/x86_64/smp.c")
-patch(F, """	*(uint32_t*)(&_ap_bootstrap_start[0xb])  = (uintptr_t)&init_page_region;
-	*(uint32_t*)(&_ap_bootstrap_start[0x37]) = (uintptr_t)&_ap_premain;""",
-"""	*(uint32_t*)(&_ap_pml4_imm) = (uintptr_t)&init_page_region;
-	*(uint32_t*)(&_ap_jmp_imm)  = (uintptr_t)&_ap_premain;""")
-
-# ---------------------------------------------------------------- console.c: dprintf
-# the timestamps of dprintf call relative_time - it divides by tsc_mhz, which is 0 before
-# arch_clock_initialize; the gcc build has the same order, but gcc optimizes the division
-# differently... the timestamps are off in this experiment (see README)
-patch("kernel/vfs/console.c", """	if (*fmt == '\\a') {
-		fmt++;
-	} else {
-		char timestamp[32];
-		unsigned long timer_ticks, timer_subticks;
-		relative_time(0,0,&timer_ticks,&timer_subticks);
-		size_t ts_len = snprintf(timestamp, 31, "[%5lu.%06lu] ", timer_ticks, timer_subticks);
-		_data.left_width = ts_len;
-		write_console(ts_len, (uint8_t*)timestamp);
-	}""",
-"""	if (*fmt == '\\a') {
-		fmt++;
-	} else {
-		/* toaru-compile: the timestamp off - relative_time divides by tsc_mhz,
-		   which is calibrated only later in arch_clock_initialize */
-		write_console(1, (uint8_t*)" ");
-	}""")
 
 # ---------------------------------------------------------------- version.c (the compiler name)
 patch("kernel/sys/version.c", """#if (defined(__GNUC__) || defined(__GNUG__)) && !(defined(__clang__) || defined(__INTEL_COMPILER))
