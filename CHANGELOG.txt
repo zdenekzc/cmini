@@ -2856,3 +2856,22 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
      space in structBytes, only its offset (offsetof-like member access works) - text.c,
      decorations.c compile.
    make test 162 passed / 0 failed, test-lexer 181 passed / 0 failed.
+
+69. 2026-12-18: THE ARM64 KERNEL OF ToaruOS BUILT BY TINYCC
+==========================================================
+
+1. toaru-compile/build-kernel-arm64.sh: the aarch64 kernel + bootstub of ToaruOS 2.3.2 from
+   the sources with the cross TinyCC (toaruos-tools/mktcc-aarch64.sh): 57 kernel .c and 3
+   bootstub .c compiled by TinyCC (0 gcc); GNU aarch64-linux-gnu-as for the 4 .S files and
+   the runtime, GNU ld with link.ld.  patch-kernel-arm64.py + kernel-rt-aarch64.S: this_core
+   through TPIDR_EL1 (TinyCC ignores asm("x18")), system registers / tlbi / dc / ic / FPU
+   save-restore / eret as functions of kernel-rt-aarch64.S, __sync_* and __builtin_clzl,
+   smp_bootstrap / rpi_smp_exit_el2 / arch_enter_tasklet in asm, context.S without x18,
+   limits.h values, COMPILER_VERSION "tcc-aarch64", FP/SIMD enabled in entry.S/bootstrap.S
+   (TinyCC's variadic prologue uses q0..q7; gcc used -mgeneral-regs-only), .data.ro/.got
+   in link.ld, symbols.S like gensym.krk.
+2. tests/build-arm64-cmini.sh: builds the cross TinyCC, the kernel/bootstub, cmini-translate
+   and mkarm64.sh (tiny-ide, mini-commander and the examples via cmini-translate -> C ->
+   TinyCC, guest tcc, aarch64 sysroot), repacks the release aarch64 ramdisk and starts QEMU
+   aarch64 (visible GTK or headless).  Verified: boot to local@livecd prompt; tiny-ide -v
+   (Tiny IDE 1.0), mc -v (Version 2.0) in the guest.  README updated.

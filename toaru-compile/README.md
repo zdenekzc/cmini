@@ -237,6 +237,61 @@ the monitor, `-display none`). The userland binaries are still the stock
 ones of the ISO - compiling the graphical session / libc with cmini is
 still the level A goal above.
 
+## The ARM64 kernel built by TinyCC
+
+`build-kernel-arm64.sh` builds the aarch64 kernel and bootstub of ToaruOS 2.3.2
+from the same sources with the cross TinyCC (`toaruos-tools/mktcc-aarch64.sh`:
+aarch64-toaru-tcc, host x86_64 -> aarch64): all 57 kernel `.c` files and the 3
+bootstub `.c` files are compiled by TinyCC (0 gcc). The `.S` files (entry,
+context, irq, bootstub/bootstrap) and the runtime helpers are assembled by GNU
+`aarch64-linux-gnu-as` and linked by `aarch64-linux-gnu-ld` with the `link.ld`
+of ToaruOS, because TinyCC's arm64 assembler has no system registers, `tlbi`,
+`dc`/`ic` and no linker scripts:
+
+```sh
+sh toaru-compile/build-kernel-arm64.sh
+# => _build/toaru-kernel-arm64/{misaka-kernel,bootstub}
+```
+
+`patch-kernel-arm64.py` (on a copy of `_import/toaruos-src`) replaces what
+TinyCC does not read:
+
+* `this_core`: TinyCC ignores `register ... asm("x18")`; `this_core` is read
+  from `TPIDR_EL1` by `__arch_get_tpidr_el1` (like `__arch_get_gs` on x86),
+  and `context.S` (`arch_restore_context`) uses `TPIDR_EL1` instead of `x18`.
+* The system registers (`mrs`/`msr`: CNTPCT/CNTFRQ/CNTV, ESR/FAR/ELR/SPSR,
+  MDSCR, CPACR, CNTKCTL, MAIR, TCR, SCTLR, VBAR, TTBR0/1, MIDR, TPIDR, DAIF),
+  `tlbi vmalle1is`, `dc cvau/cvac/civac/ivac`, `ic ivau`, the `q0..q31` FPU
+  save/restore and the entry to user mode (`eret`) are functions of
+  `kernel-rt-aarch64.S` (GNU as).
+* `__sync_*` builtins (spin locks, flags, frames) and `__builtin_clzl` are
+  implemented in `kernel-rt-aarch64.S`; `smp_bootstrap`,
+  `rpi_smp_exit_el2` and `arch_enter_tasklet` moved there too.
+* TinyCC emits the AAPCS64 variadic prologue (`stp q0..q7`) even in the kernel,
+  so entry.S/bootstrap.S enable FP/SIMD (`CPACR_EL1.FPEN`) before the first
+  `dprintf` (the gcc build used `-mgeneral-regs-only` and turned the FPU on
+  only for userspace).
+* `limits.h` gets values (the dummy of ToaruOS) and `COMPILER_VERSION` is
+  `"tcc-aarch64"`.
+* `link.ld` is extended with the sections of the TinyCC objects (`.data.ro` in
+  `.rodata`, `.got`/`.got.plt` in `.data`); `symbols.S` is generated like
+  `util/gensym.krk` (with `kernel_symbols_start/end` in `.symbols`).
+
+`tests/build-arm64-cmini.sh` does the whole experiment and starts QEMU
+aarch64 (`-M virt -cpu cortex-a72`, TCG): it builds the cross TinyCC, the
+kernel/bootstub above, `cmini-translate.bin` and `mkarm64.sh` - tiny-ide,
+mini-commander and the examples are translated by cmini-translate to C and
+compiled by the cross TinyCC again, the guest also gets tcc and the aarch64
+sysroot in `/extras/tcc`; the release `aarch64-virt.zip` ramdisk is repacked
+with that payload (`_build/ramdisk-a64.tgz`). With `START=live` (default) QEMU
+opens a GTK window (ramfb, virtio tablet/keyboard); `START=headless TOARU_GUI=0`
+runs without a window with the serial log in `_build/toaru-arm64-cmini-vm/ttyS0.log`.
+
+Verified: the kernel+bootstub built by TinyCC boots the repacked ramdisk to
+the `local@livecd ~$` shell prompt (TCG, ~30 s); in the guest
+`/extras/tiny-ide/tiny-ide-toaru.bin -v` prints `Tiny IDE 1.0` and
+`/extras/mini-commander/mc-toaru.bin -v` prints `Version 2.0`.
+
 ## The same experiment with TinyCC (try-tcc.sh)
 
 The cross TinyCC of /abc/tiny (x86_64-toaru-tcc 0.9.28-toaru, built by
