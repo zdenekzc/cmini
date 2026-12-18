@@ -237,6 +237,35 @@ the monitor, `-display none`). The userland binaries are still the stock
 ones of the ISO - compiling the graphical session / libc with cmini is
 still the level A goal above.
 
+## The x86-64 kernel built by TinyCC only
+
+`build-kernel-tcc.sh` is the variant without cmini, pasm or GCC: all 57 kernel
+`.c` files are compiled by `x86_64-toaru-tcc`. GNU `as` assembles the original
+`bootstrap.S` and `irq.S`, plus the GNU as versions of the runtime helpers and
+AP trampoline (`kernel-rt-x86_64.S`, `ap-bootstrap-x86_64.S`); GNU `ld` uses the
+ToaruOS `link.ld` because TinyCC has no linker scripts. The symbol table is
+generated as `.symbols`, like `util/gensym.krk`.
+
+```sh
+sh toaru-compile/build-kernel-tcc.sh
+# => _build/toaru-kernel-tcc/{kernel.mb,misaka-kernel.64,ramdisk.tgz}
+
+WORK=$PWD/_build/toaru-tcc-vm \
+KERNEL=$PWD/_build/toaru-kernel-tcc/kernel.mb \
+INITRD=$PWD/_build/toaru-kernel-tcc/ramdisk.tgz \
+START=headless TOARU_GUI=0 sh toaruos-tools/toaru-vm.sh start
+```
+
+`patch-kernel.py` also adds `cld` and enables SSE (`CR4.OSFXSR` and
+`OSXMMEXCPT`) before `kmain` in the GNU bootstrap. TinyCC saves XMM registers in
+the variadic prologue of the first `dprintf`; without this setup the kernel
+raised #UD before its first serial message. The pasm bootstrap already had the
+same setup.
+
+Verified with QEMU (`-M pc`, two CPUs): the kernel reaches the `root@livecd`
+serial shell; `uname -a`, `/proc/version` and `ps` work. The userland in
+`ramdisk.tgz` is still the stock release ISO userland, not a TinyCC rebuild.
+
 ## The ARM64 kernel built by TinyCC
 
 `build-kernel-arm64.sh` builds the aarch64 kernel and bootstub of ToaruOS 2.3.2

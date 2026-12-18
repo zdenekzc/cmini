@@ -425,6 +425,31 @@ patch("kernel/sys/version.c", """#if (defined(__GNUC__) || defined(__GNUG__)) &&
 # define COMPILER_VERSION "unknown-compiler how-did-you-do-that"
 #endif""")
 
+# ---------------------------------------------------------------- bootstrap.S: SSE before kmain
+# TinyCC saves XMM registers in every variadic prologue (dprintf is called at the
+# start of kmain). GCC used -mgeneral-regs-only and enabled SSE later; the original
+# bootstrap therefore reaches dprintf with CR4.OSFXSR clear and gets #UD. The pasm
+# bootstrap already has this setup; keep the GNU as bootstrap equivalent for the
+# TinyCC-only build. Also clear DF before TinyCC's movsq va_list copies.
+patch("kernel/arch/x86_64/bootstrap.S", """.continue:
+    cli
+    pop %rcx""",
+""".continue:
+    cli
+    cld
+    /* toaru-compile: TinyCC variadic functions use SSE before fpu_initialize. */
+    mov %cr0, %rax
+    and $0xfffd, %ax
+    or $0x10, %ax
+    mov %rax, %cr0
+    mov %cr4, %rax
+    or $0x600, %rax
+    mov %rax, %cr4
+    push $0x1f80
+    ldmxcsr (%rsp)
+    add $8, %rsp
+    pop %rcx""")
+
 # ---------------------------------------------------------------- limits.h (the dummy of ToaruOS)
 # a real limits.h - gcc predefines __CHAR_BIT__ etc., tcc and cmini do not
 open(os.path.join(SRC, "base/usr/include/limits.h"), "w").write("""#pragma once

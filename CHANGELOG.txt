@@ -2882,3 +2882,13 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
    build-new-cmini.sh, build-new-mc.sh, build-new-tiny-ide.sh, cmini-tests.sh.  cmini on
    aarch64: cmini-aarch64.c runs cmini-translate (C-- -> C) + TinyCC (C -> aarch64) with
    cminirt.o; jezdec.cc -> /tmp/j -> O.K. in the guest (mkarm64.sh, README).
+
+70. 2026-12-18: THE X86-64 KERNEL OF ToaruOS BUILT BY TINYCC ONLY
+================================================================
+
+toaru-compile/build-kernel-tcc.sh: all 57 kernel .c files by x86_64-toaru-tcc,
+0 cmini, 0 pasm, 0 gcc.  GNU as handles the upstream bootstrap.S and irq.S plus
+new kernel-rt-x86_64.S and ap-bootstrap-x86_64.S; GNU ld uses link.ld.  The GNU
+bootstrap needs cld and SSE enabled before kmain because TinyCC's dprintf
+variadic prologue saves XMM registers.  Verified in QEMU: root@livecd serial
+shell, uname, /proc/version and ps.  The release ISO supplies the userland.
