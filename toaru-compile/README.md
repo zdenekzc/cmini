@@ -24,7 +24,7 @@ The sources: `_import/toaruos-src` (the clone v2.3.2 that `/abc/tiny` keeps in
 | directory | compiled by cmini (object written) | note |
 |---|---|---|
 | libc | 133 of 167 | cmm: 129 |
-| lib | 10 of 35 | menu.h (Plan 9 struct embedding), SSE intrinsics |
+| lib | 15 of 35 | menu.h (Plan 9 struct embedding), SSE intrinsics |
 | apps | 63 of 143 | |
 | linker | 0 of 1 | `ld`-like linker: heavy C99 |
 | kernel (x86_64) | 23 of 57 | inline assembly of the kernel itself |
@@ -39,9 +39,7 @@ source, the words of cmini):
 * **Functions with `...`**: cmini has no `va_arg` - printf, scanf, open, fcntl.
 * **C99 initializers**: `.field = value`, `[INDEX] = value` (strerror,
   localeconv), an array without a size in an initializer (`struct option
-  long_opts[] = {...}`), a structure ending with `[]` (yutani_message).
-* **`__attribute__`** in the sources (constructor, weak, malloc, packed) -
-  the generator strips it from the headers, but not from the sources.
+  long_opts[] = {...}`), compound literals `(T){...}`.
 * **One namespace** for struct tags, enum values and functions of cmini:
   `struct stat` + `stat()`, `struct sigaction` + `sigaction()`,
   `struct dirent` + `readdir()`, an enum value `MenuEntry_Normal` + the struct
@@ -132,17 +130,20 @@ What stops them today (the first errors of try-cmini.sh), by impact:
 | one namespace for struct tags, functions and variables of C (struct stat vs stat(), a variable tm vs struct tm, an enum value vs a struct) | terminal, panel, menu, stat, sigaction, strftime, graphics | middle - the symbol table (decl.c) |
 | Plan 9 anonymous struct embedding (struct MenuEntry; as a member, -fplan9-extensions) | everything using toaru/menu.h | middle - parser + generator |
 | preprocessor: macros with `...` and `##__VA_ARGS__` (GNU variadic macros - toaru/trace.h TRACE) | done - the variadic macros worked, only an empty `, ## __VA_ARGS__` left the comma; glogin and live-session now compile | done |
-| `__attribute__((...))` in the sources (packed, constructor, malloc, unused) | graphics.c (BITMAPINFOHEADER packed!), png, icon_cache, main, dlfcn | small - skip it in the parser |
-| C99 initializers: `.field =`, `[INDEX] =`, an array without a size in an initializer | decorations, stdio.c, localeconv, about-dialog, elf64 | middle - decl.c + sizes in instr.c |
+| `__attribute__((...))` in the sources (packed, constructor, malloc, unused) | done - skipped in the lexer (syntax only; packed/aligned is not applied); icon_cache.c, png.c, text.c compile, graphics.c now stops at `(gfx_matrix_t){...}` | done |
+| C99 initializers: `.field =`, `[INDEX] =`, an array without a size in an initializer, compound literals | stdio.c, localeconv, about-dialog, elf64, graphics.c (now), init (compound literal) | middle - decl.c + sizes in instr.c |
 | string literals over 255 characters (STR_SIZE of lex.h) | done - STR_SIZE 8192; compositor.c now stops at `yutani_options` (a variable with a C99 initializer in the flat header) | done |
 | `va_arg` / function definitions with `...` | yutani.c:613 (a bystander of yutani), all of libc printf (level B) | bigger - the register save area of SysV in instr.c |
 | `L"..."` wide literals | termemu | small |
 | compound literals `(char*[]){...}` | init (start_options) | small |
 | SSE intrinsics `_mm_*` (emmintrin.h) | jpeg (graphics.c only includes it in a debug path) | big - or a C decoder (inflate.c compiles) |
 | pointer && string (assert(x && "msg")) | lib/list.c and everything with assert | small |
+| flexible array member `T m[];` of a structure | done - instr.c structBytes (text.c, decorations.c compile; lib 10 -> 15 of 35) | done |
 
-(The flat header generator has gaps of its own, not cmini: text.c and rline.c
-quote-include <toaru/text.h> without a shim; sort needs lib/list.c.)
+(The flat header generator has gaps of its own, not cmini: rline.c quote-includes
+"rline.h" (with __toaru__ it would include <toaru/rline.h>); sort needs
+lib/list.c; compositor.c needs yutani_options - a header variable with a C99
+initializer.)
 
 ### B. The whole userland including libc compiled by cmini
 
@@ -245,7 +246,7 @@ headers itself - no flat header needed:
 | directory | tcc | cmini |
 |---|---|---|
 | libc | 160 of 167 | 133 of 167 |
-| lib | 31 of 35 | 10 of 35 |
+| lib | 31 of 35 | 15 of 35 |
 | apps | 139 of 143 | 63 of 143 |
 | linker | 1 of 1 | 0 of 1 |
 | kernel | 15 of 57 | 23 of 57 |

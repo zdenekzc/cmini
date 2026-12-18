@@ -3798,6 +3798,14 @@ static long structBytes (TypePtr type)
         if (m->type->sort == Reference)
             InstrError (Cat ("Reference members are not supported: ", m->name));
 
+        if (m->type->sort == Array && m->type->range == NULL)
+        {
+            /* C99 flexible array member at the end: no size, only its offset */
+            long a = typeAlign (m->type->from);
+            long off = (type->sort == Union) ? 0 : (n + a - 1) / a * a;
+            DictStore (&member_offsets, (long) m, off);
+            continue;
+        }
         long size = typeBytes (m->type);
         long a = typeAlign (m->type);
         if (a > align) align = a;

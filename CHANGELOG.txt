@@ -2844,3 +2844,15 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
    only an empty variadic argument left the comma of `, ## __VA_ARGS__` behind (toaru/trace.h
    TRACE): Substitute drops the comma when the variadic argument is empty, so glogin.c and
    live-session.c compile (apps 61 -> 63 of 143).  make test 162 passed, 0 failed.
+4. More of the graphical libraries compile (lib 10 -> 15 of 35; apps 63 of 143):
+   - gen-toaru.py: quote includes of system headers ("toaru/text.h" in lib/text.c,
+     "toaru/markup_text.h") are flat-header shims like the <...> ones (was: only a header
+     next to the source) - markup_text.c compiles,
+   - cmini decl.c: the first dimension of an array parameter is ignored (C: it decays to
+     a pointer, T a[n] with the name of another parameter) - VLA parameters of text.c,
+   - cmini lexer.c: __attribute__((...)) is skipped (syntax only, no packed/aligned) -
+     icon_cache.c and png.c compile, text.c and graphics.c move on,
+   - cmini instr.c: a flexible array member (T m[] at the end of a structure) takes no
+     space in structBytes, only its offset (offsetof-like member access works) - text.c,
+     decorations.c compile.
+   make test 162 passed / 0 failed, test-lexer 181 passed / 0 failed.
