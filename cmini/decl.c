@@ -1223,6 +1223,8 @@ void type_qualifier_list (TypePtr typ)
 
 ObjectPtr declarator (TypePtr typ);
 
+static bool ParsingParams = false;  /* array parameter: first dimension is not evaluated */
+
 void ParameterList (TypePtr typ)
 /* list of parameters of the function of type 'typ', symbol ( already read, read including ) */
 {
@@ -1255,7 +1257,10 @@ void ParameterList (TypePtr typ)
         }
 
         ptyp = declaration_specifiers ();
+        bool old_params = ParsingParams;
+        ParsingParams = true;
         pobj = declarator (ptyp);
+        ParsingParams = old_params;
         if (reg) pobj->storage = Register_;
 
         /* parameter of array type is a pointer:  char * argv []  =>  char * * argv */
@@ -1362,7 +1367,28 @@ ObjectPtr declarator (TypePtr typ)
         {
            NextSymbol ();
            if (cnt >= DIMENSION_MAX) Error ("Too many array dimensions");
-           ranges [cnt++] = (sy==RBRACK) ? NULL : const_expr ();
+           if (sy==RBRACK)
+              ranges [cnt++] = NULL;
+           else if (ParsingParams && cnt == 0)
+           {
+              /* C: an array parameter is a pointer; the first dimension may be any
+                 expression (even another parameter's name: T a [n]) and is ignored */
+              int depth = 1;
+              while (depth > 0)
+              {
+                 if (sy==LBRACK) depth ++;
+                 else if (sy==RBRACK)
+                 {
+                    depth --;
+                    if (depth == 0) break;
+                 }
+                 if (sy==EOS) break;
+                 NextSymbol ();
+              }
+              ranges [cnt++] = NULL;
+           }
+           else
+              ranges [cnt++] = const_expr ();
            CheckSymbol (RBRACK);
         }
         for (int i = cnt-1; i >= 0; i--)
