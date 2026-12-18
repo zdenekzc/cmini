@@ -80,10 +80,17 @@ def find_sources():
                             includes.append(h)
                     for h in re.findall(r'^\s*#include\s*"([^"]+)"', text, re.M):
                         cand = os.path.normpath(os.path.join(os.path.dirname(cur), h))
-                        if os.path.isfile(cand) and cand not in loc_seen:
-                            loc_seen.add(cand)
-                            locals_.append(cand)
-                            queue.append(cand)
+                        if os.path.isfile(cand):
+                            if cand not in loc_seen:
+                                loc_seen.add(cand)
+                                locals_.append(cand)
+                                queue.append(cand)
+                        elif os.path.isfile(os.path.join(TOARU_INC, h)):
+                            # "toaru/text.h" in lib/text.c: a header of the system written
+                            # as a quote include - a flat-header shim like the <...> ones
+                            if h not in inc_seen:
+                                inc_seen.add(h)
+                                includes.append(h)
                 out.append((name, p, includes, locals_))
     return out
 
