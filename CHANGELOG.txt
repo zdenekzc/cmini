@@ -2892,3 +2892,15 @@ new kernel-rt-x86_64.S and ap-bootstrap-x86_64.S; GNU ld uses link.ld.  The GNU
 bootstrap needs cld and SSE enabled before kmain because TinyCC's dprintf
 variadic prologue saves XMM registers.  Verified in QEMU: root@livecd serial
 shell, uname, /proc/version and ps.  The release ISO supplies the userland.
+
+71. 2026-12-18: THE X86-64 USERLAND OF ToaruOS BUILT BY TINYCC
+==============================================================
+
+toaru-compile/build-userland-tcc.sh: all C of libc (167 files), lib (33), Kuroko
+(42 library/module files + interpreter), bim, apps (143), linker (1) and x86-64
+modules (16) compiled by x86_64-toaru-tcc and linked into a new static-userland
+ramdisk, with no release userland binaries.  GNU as supplies CRT, x87 math and
+setjmp helpers; GNU ld links ld.so.  GNU ar is required because TinyCC ar
+truncates long member names and loses libc symbols.  Patches cover NO_SSE,
+nested functions, x87 constraints, U literals, __VA_OPT__, overflow and Kuroko
+builtin collisions.  No cmini, pasm or gcc.

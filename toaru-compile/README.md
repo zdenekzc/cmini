@@ -266,6 +266,30 @@ Verified with QEMU (`-M pc`, two CPUs): the kernel reaches the `root@livecd`
 serial shell; `uname -a`, `/proc/version` and `ps` work. The userland in
 `ramdisk.tgz` is still the stock release ISO userland, not a TinyCC rebuild.
 
+## The x86-64 userland built by TinyCC
+
+`build-userland-tcc.sh` builds a separate ramdisk without taking any userland
+binary from the release ISO. All C is compiled by `x86_64-toaru-tcc`: 167 libc
+sources, 33 `lib` sources, 42 Kuroko library/module sources plus its interpreter
+and `bim`, all 143 applications, `linker.c` and all 16 x86-64 modules. The Kuroko
+and bim submodules are initialized automatically. Applications are statically
+linked against the newly built `libc.a`, `libtoaru.a` and `libkuroko.a`.
+
+```sh
+sh toaru-compile/build-userland-tcc.sh
+# => _build/toaru-userland-tcc/{base,ramdisk.tgz,summary.txt}
+# use with _build/toaru-kernel-tcc/kernel.mb from the previous section
+```
+
+GNU `as` handles the CRT files and `libc-rt-x86_64.S` (x87 math, `setjmp`,
+atomics and missing builtins), GNU `ld` links `ld.so`, and GNU `ar` creates the
+archives. TinyCC's `ar` truncates long member names and produced an incomplete
+libc symbol index; this is why the binutils archiver is used instead. The patches
+on the disposable source copy select the existing scalar `NO_SSE` paths, move
+two nested comparators to file scope, replace x87 constraints, C11 `U"..."`,
+`__VA_OPT__` and `__builtin_mul_overflow`, and rename a Kuroko `clz` helper that
+collided with `libtcc1.a`. No cmini, pasm or GCC takes part.
+
 ## The ARM64 kernel built by TinyCC
 
 `build-kernel-arm64.sh` builds the aarch64 kernel and bootstub of ToaruOS 2.3.2
