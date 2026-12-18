@@ -34,7 +34,8 @@ TCCROOT=$B/tccroot                    # -B of tcc: the patched headers + the gcc
 [ -x "$CMINI" ] && [ -x "$PASM" ] && [ -x "$TCC" ] || { echo "build-kernel.sh: cmini.bin, pasm.bin or x86_64-toaru-tcc missing"; exit 2; }
 
 # 1. the sources: a fresh copy with the patches of patch-kernel.py
-if [ ! -f $SRC/kernel/arch/x86_64/main.c ] || grep -q __arch_rdmsr $SRC/kernel/arch/x86_64/main.c 2>/dev/null; then
+mkdir -p $B
+if [ ! -f $SRC/kernel/arch/x86_64/main.c ] || ! grep -q __arch_rdmsr $SRC/kernel/arch/x86_64/main.c 2>/dev/null; then
    rm -rf $SRC
    cp -a $TOP/_import/toaruos-src $SRC
    python3 $TOP/toaru-compile/patch-kernel.py $SRC > $B/patch.log || { cat $B/patch.log; exit 2; }
@@ -58,6 +59,7 @@ cd $B
 TCCF="$TCC -B$TCCROOT -I $SRC -D _KERNEL_ -D KERNEL_ARCH=x86_64 -D COMPILER_VERSION=\"tcc-0.9.28\""
 MINIF="$CMINI -D _KERNEL_=1 -D KERNEL_ARCH=x86_64 -D COMPILER_VERSION=\"cmini\""
 n_mini=0; n_tcc=0; n_fail=0
+: > $B/assignment.txt
 for f in $(find $SRC/kernel -name '*.c' | grep -v aarch64 | sort); do
    n=$(echo ${f#$SRC/} | sed 's|/|_|g; s|\.c$||')
    # files that must go to tcc: TCC_ONLY="file1.c file2.c"; TCC_ALL=1 = everything by tcc
@@ -118,4 +120,8 @@ struct.pack_into("<III", data, idx, magic, flags, -(magic + flags) & 0xFFFFFFFF)
 open(sys.argv[2], "wb").write(data)
 print("kernel.mb: %d bytes, VBE bit cleared" % len(data))
 PY
-echo "build-kernel.sh: $B/kernel.mb (boot: qemu -kernel kernel.mb -initrd ramdisk -append 'root=/dev/ram0 migrate start=--headless')"
+# 9. ramdisk.tgz: the initramfs of the ISO for -initrd (the tar root filesystem)
+if command -v isoinfo > /dev/null 2>&1 && [ -f $TOP/_import/toaruos-2.3.2.iso ]; then
+   isoinfo -R -i $TOP/_import/toaruos-2.3.2.iso -x /ramdisk.igz 2>/dev/null | gzip -dc > $B/ramdisk.tgz
+fi
+echo "build-kernel.sh: $B/kernel.mb (boot: qemu -kernel kernel.mb -initrd ramdisk.tgz -append 'root=/dev/ram0 migrate start=--headless')"

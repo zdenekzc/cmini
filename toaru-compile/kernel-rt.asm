@@ -190,11 +190,11 @@ k19:
         mov     rdi, rsi                ; a -> rdi
         mov     rsi, rdx                ; b -> rsi
         mov     rdx, rcx                ; c -> rdx
-        push    qword ptr [r9+160]      ; ss
-        push    qword ptr [r9+152]      ; rsp
-        push    qword ptr [r9+144]      ; rflags
-        push    qword ptr [r9+136]      ; cs
-        push    qword ptr [r9+128]      ; rip
+        push    qword ptr [r9+168]      ; ss    (struct regs: 15 regs + int_no + err_code)
+        push    qword ptr [r9+160]      ; rsp
+        push    qword ptr [r9+152]      ; rflags
+        push    qword ptr [r9+144]      ; cs
+        push    qword ptr [r9+136]      ; rip
         swapgs
         iretq
 

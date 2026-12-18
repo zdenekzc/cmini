@@ -163,6 +163,63 @@ half 0xFFFFFFFF80000000, the multiboot header - the pasm linker writes only
 ET_EXEC from 0x3F000000 today), bootstrap.S in 16/32 bit code (pasm has
 USE16/USE32, gas2pasm does not convert .code16/.code32).
 
+## The kernel built by tcc + cmini + pasm
+
+The other half of the experiment: the kernel of ToaruOS 2.3.2 itself, built
+by cmini where it can (19 of the 57 `.c` files) and by the cross TinyCC for
+the rest (38; it reads the ToaruOS headers and knows the simple inline
+assembly of `ports.c`), with the inline assembly replaced by functions of
+`kernel-rt.asm` and the startup rewritten in `bootstrap.pasm` /
+`ap-bootstrap.pasm` (the pasm assembler). `build-kernel.sh` builds it all:
+
+```sh
+make -C cmini; make -C asm          # cmini.bin, pasm.bin
+# _import/toaruos-src = the v2.3.2 sources, _import/toaruos-2.3.2.iso = the ISO
+(cd /abc/tiny && ./scripts/mklibc.sh && ./scripts/mktcc.sh)   # cross tcc
+sh toaru-compile/build-kernel.sh    # _build/toaru-kernel/{kernel.mb,ramdisk.tgz}
+qemu-system-x86_64 -accel kvm -M pc -m 1024 -smp 2 \
+  -kernel _build/toaru-kernel/kernel.mb -initrd _build/toaru-kernel/ramdisk.tgz \
+  -append 'root=/dev/ram0 migrate start=--headless' -vga std \
+  -audiodev none,id=snd0 -device AC97,audiodev=snd0 -netdev user,id=n0 -device e1000,netdev=n0 \
+  -fw_cfg name=opt/org.toaruos.bootmode,string=headless \
+  -fw_cfg name=opt/org.toaruos.gettyargs,string='-a root /dev/ttyS1 115200 linux' \
+  -display none -serial file:ttyS0.log -serial mon:stdio
+```
+
+(`toaruos-tools/toaru-vm.sh` with `KERNEL` and `INITRD` set does the same and
+gives the root shell on the serial line; `-append ... debug` keeps the kernel
+early log on COM1.)
+
+What is in there: `patch-kernel.py` replaces `__seg_gs`/`this_core` by a GS
+base read, the inline assembly of the C sources by calls into `kernel-rt.asm`
+(`wrmsr/rdmsr/rdtsc`, `lgdt/lidt`, `fxsave/fxrstor`, `iretq` to user mode,
+atomics, the FPU setup), the PIT one-shot calibration of the TSC, the
+`COMPILER_VERSION` and the dummy `limits.h`; `gas2pasm.py` converts `irq.S`;
+`symbols.pasm` is the kernel symbol table like `gensym.krk`; the link is
+GNU `ld` with the `link.ld` of ToaruOS plus `.bootstrap64`.
+
+State (2026-12-18): the kernel boots with the root filesystem from the ISO
+ramdisk, runs `init`, its `/etc/startup.d` scripts (`esh`, fork/exec, COW
+page faults, the dynamic linker `ld.so`, `migrate`, ...) and reaches the
+headless serial shell (`uname -a`, `cat /etc/motd`, `ps` work; the userland
+binaries are the stock ones of the release ISO, not compiled by cmini). The
+two bugs that were in the way of the user mode:
+
+* `process_t` layout: `fp_regs` is `__attribute__((aligned(16)))`; tcc keeps
+  the attribute, cmini's flat headers drop it, so the two compilers saw
+  `fp_regs` at 0x160 vs 0x158 (everything after it in `process_t` shifted).
+  cmini-compiled `user.c` called `__arch_fxsave` with an address ending in
+  0x158 -> #GP on the unaligned FXSAVE area. `patch-kernel.py` replaces the
+  attribute with an explicit 8-byte pad (both compilers at 0x160; `calloc`
+  of `process_t` is page-aligned).
+* `__arch_iret_to_user` of `kernel-rt.asm` pushed the iretq frame at offsets
+  128..160 of `struct regs`, but 15 registers + `int_no` + `err_code` put
+  `rip` at 0x88, `cs` 0x90, `rflags` 0x98, `rsp` 0xa0, `ss` 0xa8 - the
+  values were off by 8 (`err_code` became `rip`) -> #GP at the first `iretq`.
+
+The graphical session (`start=live-session`) with this kernel still has to
+be brought up - the headless shell is the current milestone.
+
 ## The same experiment with TinyCC (try-tcc.sh)
 
 The cross TinyCC of /abc/tiny (x86_64-toaru-tcc 0.9.28-toaru, built by

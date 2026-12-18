@@ -85,6 +85,16 @@ extern unsigned long __arch_get_gs (void);
 register struct ProcessorLocal * this_core asm("x18");
 #endif""")
 
+# ---------------------------------------------------------------- process.h: fp_regs alignment
+# cmini ignores __attribute__((aligned(16))) in the flat headers, tcc honors it - the two
+# layouts of process_t would differ (fp_regs at 0x158 vs 0x160) and cmini's
+# __arch_fxsave(&proc->thread.fp_regs) would #GP on an unaligned FXSAVE area.
+# Explicit padding keeps both compilers at the same offset (16 aligned from the
+# page-aligned calloc of process_t).
+patch("base/usr/include/kernel/process.h",
+      "uint8_t fp_regs[512] __attribute__((aligned(16)));",
+      "uint8_t __toaru_fp_pad[8]; /* toaru-compile: aligned(16) of fp_regs, explicit for cmini */\n\tuint8_t fp_regs[512];")
+
 # ---------------------------------------------------------------- main.c
 F = "kernel/arch/x86_64/main.c"
 add_decl(F)
