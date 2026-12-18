@@ -25,7 +25,7 @@ The sources: `_import/toaruos-src` (the clone v2.3.2 that `/abc/tiny` keeps in
 |---|---|---|
 | libc | 133 of 167 | cmm: 129 |
 | lib | 10 of 35 | menu.h (Plan 9 struct embedding), SSE intrinsics |
-| apps | 61 of 143 | |
+| apps | 63 of 143 | |
 | linker | 0 of 1 | `ld`-like linker: heavy C99 |
 | kernel (x86_64) | 23 of 57 | inline assembly of the kernel itself |
 | modules | 0 of 16 | `__volatile__`, `process_t` of the kernel module ABI |
@@ -131,7 +131,7 @@ What stops them today (the first errors of try-cmini.sh), by impact:
 |---|---|---|
 | one namespace for struct tags, functions and variables of C (struct stat vs stat(), a variable tm vs struct tm, an enum value vs a struct) | terminal, panel, menu, stat, sigaction, strftime, graphics | middle - the symbol table (decl.c) |
 | Plan 9 anonymous struct embedding (struct MenuEntry; as a member, -fplan9-extensions) | everything using toaru/menu.h | middle - parser + generator |
-| preprocessor: macros with `...` and `##__VA_ARGS__` (GNU variadic macros - toaru/trace.h TRACE) | glogin, init, live-session, cursor-off; the calls of fprintf already work | small - lexer.c |
+| preprocessor: macros with `...` and `##__VA_ARGS__` (GNU variadic macros - toaru/trace.h TRACE) | done - the variadic macros worked, only an empty `, ## __VA_ARGS__` left the comma; glogin and live-session now compile | done |
 | `__attribute__((...))` in the sources (packed, constructor, malloc, unused) | graphics.c (BITMAPINFOHEADER packed!), png, icon_cache, main, dlfcn | small - skip it in the parser |
 | C99 initializers: `.field =`, `[INDEX] =`, an array without a size in an initializer | decorations, stdio.c, localeconv, about-dialog, elf64 | middle - decl.c + sizes in instr.c |
 | string literals over 255 characters (STR_SIZE of lex.h) | done - STR_SIZE 8192; compositor.c now stops at `yutani_options` (a variable with a C99 initializer in the flat header) | done |
@@ -246,7 +246,7 @@ headers itself - no flat header needed:
 |---|---|---|
 | libc | 160 of 167 | 133 of 167 |
 | lib | 31 of 35 | 10 of 35 |
-| apps | 139 of 143 | 61 of 143 |
+| apps | 139 of 143 | 63 of 143 |
 | linker | 1 of 1 | 0 of 1 |
 | kernel | 15 of 57 | 23 of 57 |
 | modules | 5 of 16 | 0 of 16 |

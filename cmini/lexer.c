@@ -827,6 +827,7 @@ static char * Substitute (MACRO * m, TEXT args [])
      char * expanded = NULL;
      TEXT str;
      const char * val;
+     int p = -1;
 
      TextInit (&str);
 
@@ -840,7 +841,7 @@ static char * Substitute (MACRO * m, TEXT args [])
 
      if (m->param_cnt >= 0 && strcmp (s, "#") == 0)
      {
-        int p = (i+1 < b.cnt) ? ParamIndex (m, b.text [i+1]) : -1;
+        p = (i+1 < b.cnt) ? ParamIndex (m, b.text [i+1]) : -1;
         if (p < 0)
            LexErrorArg ("'#' is not followed by a macro parameter", m->name);
         Stringify (&str, TextStr (&args [p]));
@@ -849,7 +850,7 @@ static char * Substitute (MACRO * m, TEXT args [])
      }
      else
      {
-        int p = (m->param_cnt >= 0) ? ParamIndex (m, s) : -1;
+        p = (m->param_cnt >= 0) ? ParamIndex (m, s) : -1;
         if (p < 0)
            val = s;
         else if (glue || (i+1 < b.cnt && strcmp (b.text [i+1], "##") == 0))
@@ -859,7 +860,17 @@ static char * Substitute (MACRO * m, TEXT args [])
      }
 
      if (glue)
-        TextAddStr (&out, val); /* ## - joining without a space */
+     {
+        /* GNU: , ## __VA_ARGS__ drops the comma when the variadic argument is empty */
+        if (p >= 0 && m->variadic && p == m->param_cnt-1 && *val == 0 &&
+            out.len > 0 && out.s [out.len-1] == ',')
+        {
+           out.len --;
+           out.s [out.len] = 0;
+        }
+        else
+           TextAddStr (&out, val); /* ## - joining without a space */
+     }
      else
         AddToken (&out, val, space);
      glue = false;

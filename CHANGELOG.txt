@@ -2840,4 +2840,7 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
 2. cmini: STR_SIZE 256 -> 8192 (lex.h; both the C and the lexer front-end) - string literals
    over 255 characters are no longer "String too long".  try-cmini.sh: apps 52 -> 61 of 143
    (compositor.c gets past line 92 to yutani_options in the flat header; 0 "String too long").
-   make test 162 passed, 0 failed.
+3. cmini lexer.c: GNU variadic macros - the macro body had the variadic substitution and ##,
+   only an empty variadic argument left the comma of `, ## __VA_ARGS__` behind (toaru/trace.h
+   TRACE): Substitute drops the comma when the variadic argument is empty, so glogin.c and
+   live-session.c compile (apps 61 -> 63 of 143).  make test 162 passed, 0 failed.
