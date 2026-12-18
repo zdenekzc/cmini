@@ -2875,3 +2875,10 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
    TinyCC, guest tcc, aarch64 sysroot), repacks the release aarch64 ramdisk and starts QEMU
    aarch64 (visible GTK or headless).  Verified: boot to local@livecd prompt; tiny-ide -v
    (Tiny IDE 1.0), mc -v (Version 2.0) in the guest.  README updated.
+3. The aarch64 image has the same /bin and /extras as build-toaru-cmini.sh: /bin/cmini,
+   /bin/mc, /bin/tiny-ide, /bin/tcc; /extras/cmini-toaru (cmini.bin driver + native
+   cmini-translate.bin, ownheaders + cminirt.h, cminirt.o, calloc_zero.o, tests/examples),
+   /extras/cmini-src, /extras/cstencils + unity.cc, sources of tiny-ide/mini-commander,
+   build-new-cmini.sh, build-new-mc.sh, build-new-tiny-ide.sh, cmini-tests.sh.  cmini on
+   aarch64: cmini-aarch64.c runs cmini-translate (C-- -> C) + TinyCC (C -> aarch64) with
+   cminirt.o; jezdec.cc -> /tmp/j -> O.K. in the guest (mkarm64.sh, README).

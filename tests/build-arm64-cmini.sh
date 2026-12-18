@@ -7,7 +7,10 @@
 #     registers, tlbi/dc and linker scripts)
 #   - the ramdisk of the release aarch64-virt.zip + payload built with
 #     cmini-translate.bin -> C -> TinyCC: tiny-ide, mini-commander, examples in
-#     /extras/build-examples.sh, guest tcc (/extras/tcc/bin/tcc) (mkarm64.sh)
+#     /extras/build-examples.sh, guest tcc (/extras/tcc/bin/tcc), /extras/cmini-toaru
+#     (cmini.bin driver: cmini-translate + TinyCC, cmini-translate.bin, include,
+#     cminirt.o), /extras/cmini-src, /extras/cstencils, sources of tiny-ide and
+#     mini-commander, build-new-*.sh; /bin links cmini, mc, tiny-ide, tcc (mkarm64.sh)
 #   - QEMU aarch64 with the kernel/bootstub built here and that ramdisk
 #
 #   sh tests/build-arm64-cmini.sh
@@ -144,6 +147,7 @@ kill -0 "$qpid" 2>/dev/null || { cat "$WORK/qemu.log" >&2; die "QEMU failed to s
 
 echo "== ToaruOS ARM64 is booting in QEMU (pid $qpid; TCG: the desktop takes a minute)"
 echo "== kernel: $KERNEL (C sources by TinyCC), bootstub: $BOOTSTUB"
-echo "== ramdisk: $RAMDISK (tiny-ide, mini-commander from cmini-translate + TinyCC)"
+echo "== ramdisk: $RAMDISK (/bin/cmini, /bin/mc, /bin/tiny-ide, /bin/tcc; /extras/cmini-toaru,"
+echo "== cmini-src, cstencils, tiny-ide/src, mini-commander/src, examples, build-new-*.sh)"
 echo "== serial log: $WORK/ttyS0.log"
 echo "== stop: kill \$(cat $WORK/qemu.pid)"

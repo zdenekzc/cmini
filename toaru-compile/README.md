@@ -292,6 +292,20 @@ the `local@livecd ~$` shell prompt (TCG, ~30 s); in the guest
 `/extras/tiny-ide/tiny-ide-toaru.bin -v` prints `Tiny IDE 1.0` and
 `/extras/mini-commander/mc-toaru.bin -v` prints `Version 2.0`.
 
+The aarch64 image has the same `/bin` and `/extras` layout as the x86_64
+`build-toaru-cmini.sh`: `/bin/cmini`, `/bin/mc`, `/bin/tiny-ide`, `/bin/tcc`;
+`/extras/cmini-toaru` (bin, include = ownheaders + cminirt.h, lib = cminirt.o +
+calloc_zero.o, tests/examples), `/extras/cmini-src`, `/extras/cstencils`
+(+ `unity.cc`), `/extras/examples` + `build-examples.sh`, sources of tiny-ide
+and mini-commander, `build-new-cmini.sh`, `build-new-mc.sh`,
+`build-new-tiny-ide.sh`, `cmini-tests.sh`. Because cmini's pasm backend emits
+x86-64 only, `/bin/cmini` on aarch64 is a driver (`cmini-aarch64.c`): it runs
+the native `cmini-translate.bin` (the same front-end, C-- to C) and then the
+guest TinyCC with cminirt.o - the same `cmini -L /lib -I ... -o prog
+source.cc` command line. E.g. `/bin/cmini -L /lib -I
+/extras/cmini-toaru/include -o /tmp/j /extras/cmini-toaru/tests/examples/jezdec.cc`
+builds and runs jezdec (`O.K.`).
+
 ## The same experiment with TinyCC (try-tcc.sh)
 
 The cross TinyCC of /abc/tiny (x86_64-toaru-tcc 0.9.28-toaru, built by
