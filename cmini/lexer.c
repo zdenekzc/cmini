@@ -981,6 +981,28 @@ static void ExpToken (PPTOKEN * t)
      if (t->kind != PP_IDENT || SkipMode)
         return;
 
+     if (strcmp (t->text, "__attribute__") == 0)
+     {
+        /* GNU: __attribute__ ((...)) - skipped (the word of gcc in the sources) */
+        PPTOKEN n;
+        RawToken (&n);
+        if (IsPunct (&n, "("))
+        {
+           int depth = 1;
+           while (depth > 0)
+           {
+              RawToken (&n);
+              if (n.kind == PP_EOF || n.kind == PP_END) break;
+              if (n.kind == PP_NEWLINE) continue;
+              if (IsPunct (&n, "(")) depth ++;
+              else if (IsPunct (&n, ")")) depth --;
+           }
+           t->space = true;
+           continue;
+        }
+        UnreadToken (&n);
+     }
+
      if (strcmp (t->text, "__LINE__") == 0)
      {
         t->kind = PP_NUMBER;
