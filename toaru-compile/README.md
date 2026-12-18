@@ -277,7 +277,7 @@ linked against the newly built `libc.a`, `libtoaru.a` and `libkuroko.a`.
 
 ```sh
 sh toaru-compile/build-userland-tcc.sh
-# => _build/toaru-userland-tcc/{base,ramdisk.tgz,summary.txt}
+# => _build/toaru-userland-tcc/{base,ramdisk.tgz,ramdisk.igz,summary.txt}
 # use with _build/toaru-kernel-tcc/kernel.mb from the previous section
 ```
 
@@ -288,7 +288,23 @@ libc symbol index; this is why the binutils archiver is used instead. The patche
 on the disposable source copy select the existing scalar `NO_SSE` paths, move
 two nested comparators to file scope, replace x87 constraints, C11 `U"..."`,
 `__VA_OPT__` and `__builtin_mul_overflow`, and rename a Kuroko `clz` helper that
-collided with `libtcc1.a`. No cmini, pasm or GCC takes part.
+collided with `libtcc1.a`. In `esh`, `qsort(commands, ...)` avoids TinyCC's
+incorrect `&VLA` code (the address of the local pointer slot instead of the
+array storage); the original libc quicksort remains in use. No cmini, pasm or
+GCC takes part.
+
+The module loader in the patched kernel handles TinyCC's `R_X86_64_PLT32` and
+`R_X86_64_GOTPCREL` relocations. External calls get a nearby absolute-jump
+trampoline through caller-saved `r11`; changing them to `PC32` is not valid
+because the module arena at `0xffffffff80000000` is beyond signed 32-bit
+PC-relative range from the low-linked kernel. `ramdisk.igz` is the
+gzip-compressed form of the uncompressed `ramdisk.tgz`.
+
+Verified with QEMU using the TinyCC kernel and this complete ramdisk: all
+startup modules load without relocation warnings, the serial shell reaches
+`root@livecd`, and `uname -a`, `/proc/version`, `ps`, `hello` and `esh -v` work.
+As a control, the same TinyCC kernel also boots the stock ISO userland to the
+shell.
 
 ## The ARM64 kernel built by TinyCC
 

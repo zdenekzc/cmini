@@ -6,7 +6,7 @@
 # any binary from the release ISO.
 #
 #   sh toaru-compile/build-userland-tcc.sh
-#     => _build/toaru-userland-tcc/{base,ramdisk.tgz,summary.txt}
+#     => _build/toaru-userland-tcc/{base,ramdisk.tgz,ramdisk.igz,summary.txt}
 #
 # The kernel is build-kernel-tcc.sh. Kuroko/bim are handled separately below
 # when their submodules are present; all C files of libc, lib, apps, linker and
@@ -31,11 +31,13 @@ die() { echo "build-userland-tcc.sh: $*" >&2; exit 2; }
 [ -d "$TOP/_import/toaruos-src" ] || die "missing _import/toaruos-src"
 [ -d "$TCCSRC/include" ] || die "missing TinyCC headers in $TCCSRC/include"
 [ -f "$TCCLIB/libtcc1.a" ] || die "missing $TCCLIB/libtcc1.a"
-for t in "$AS" "$LD" python3; do command -v "$t" >/dev/null 2>&1 || die "missing $t"; done
+for t in "$AS" "$LD" python3 gzip; do command -v "$t" >/dev/null 2>&1 || die "missing $t"; done
 
 # 1. Disposable sources with both the kernel-header and userland patches.
 mkdir -p "$B"
-if [ ! -f "$SRC/libc/main.c" ] || ! grep -q __tcc_x87_round "$SRC/libc/arch/x86_64/math.c" 2>/dev/null; then
+if [ ! -f "$SRC/libc/main.c" ] || ! grep -q __tcc_x87_round "$SRC/libc/arch/x86_64/math.c" 2>/dev/null ||
+   ! grep -q 'case R_X86_64_PLT32' "$SRC/kernel/misc/elf64.c" 2>/dev/null ||
+   ! grep -q 'qsort(commands, shell_commands_len' "$SRC/apps/esh.c" 2>/dev/null; then
    rm -rf "$SRC"
    cp -a "$TOP/_import/toaruos-src" "$SRC"
    python3 "$TOP/toaru-compile/patch-kernel.py" "$SRC" > "$B/patch-kernel.log" ||
@@ -171,6 +173,8 @@ $LD -m elf_x86_64 -static -z max-page-size=0x1000 -T "$B/linker.ld" \
 echo "linker: linker.c compiled by TinyCC, ld.so linked"
 
 # 8. All x86-64 modules remain relocatable .ko objects for insmod/modprobe.
+# patch-kernel.py teaches the loader PLT32/GOTPCREL; do not turn external calls
+# into PC32, which cannot span from the module arena to the low-linked kernel.
 n=0
 for f in $(find "$SRC/modules" -maxdepth 1 -name '*.c' | sort); do
    rel=${f#$SRC/}; mod=$(basename "$f" .c); out=module_$(name_of "$rel")
@@ -181,7 +185,7 @@ done
 echo "modules: $n C sources"
 echo "$n" > "$B/modules.count"
 
-# 9. Text configuration and the uncompressed tar ramdisk expected by qemu -initrd.
+# 9. Text configuration, an uncompressed tar ramdisk and its gzip-compressed form.
 (cd "$SRC" && sh util/generate-etc-issue.sh) > "$BASE/etc/issue"
 (cd "$SRC" && sh util/generate-etc-os-release.sh) > "$BASE/etc/os-release"
 python3 -I - "$BASE" "$B/ramdisk.tgz" <<'PY'
@@ -210,6 +214,8 @@ with tarfile.open(output, 'w') as tf:
         tf.addfile(ti)
 PY
 
+gzip -9 -n -c "$B/ramdisk.tgz" > "$B/ramdisk.igz"
+
 {
    echo "libc $(cat "$B/libc.count") C sources"
    echo "lib $(cat "$B/lib.count") C sources"
@@ -220,4 +226,4 @@ PY
    echo "static libc.a + libtoaru.a; no release userland binaries"
 } > "$B/summary.txt"
 cat "$B/summary.txt"
-echo "build-userland-tcc.sh: $B/ramdisk.tgz"
+echo "build-userland-tcc.sh: $B/ramdisk.tgz, $B/ramdisk.igz"

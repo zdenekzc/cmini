@@ -35,7 +35,8 @@ done
 mkdir -p "$B"
 if [ ! -f "$SRC/kernel/arch/x86_64/main.c" ] ||
    ! grep -q __arch_rdmsr "$SRC/kernel/arch/x86_64/main.c" 2>/dev/null ||
-   ! grep -q 'TinyCC variadic functions use SSE' "$SRC/kernel/arch/x86_64/bootstrap.S" 2>/dev/null; then
+   ! grep -q 'TinyCC variadic functions use SSE' "$SRC/kernel/arch/x86_64/bootstrap.S" 2>/dev/null ||
+   ! grep -q 'case R_X86_64_PLT32' "$SRC/kernel/misc/elf64.c" 2>/dev/null; then
    rm -rf "$SRC"
    cp -a "$TOP/_import/toaruos-src" "$SRC"
    python3 "$TOP/toaru-compile/patch-kernel.py" "$SRC" > "$B/patch.log" ||

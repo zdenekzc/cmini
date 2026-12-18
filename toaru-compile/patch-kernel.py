@@ -411,6 +411,37 @@ patch(F, """	asm volatile ("rdmsr" : "=d"(efer_hi), "=a"(efer_lo) : "c"(0xc00000
 	__arch_wrmsr(0xC0000082, (uint64_t)(uintptr_t)&syscall_entry);               /* Set SYSCALL entry point in LSTAR */
 	__arch_wrmsr(0xC0000084, 0x700);                                            /* SFMASK: Direction flag, interrupt flag, trap flag are all cleared */""")
 
+# ---------------------------------------------------------------- elf64.c: TinyCC module relocations
+# Modules live at 0xffffffff80000000 while this kernel is linked near 1 MiB.
+# TinyCC's PLT32 calls therefore cannot simply be changed to PC32: their signed
+# 32-bit displacement overflows. Give each undefined call a nearby absolute-jump
+# trampoline (r11 is caller-saved, as in a regular x86-64 PLT). GOTPCREL entries
+# similarly hold the full 64-bit address of external data. Both allocations are
+# in the module arena and are covered by loadedData->loadedSize / unmapping.
+patch("kernel/misc/elf64.c", """				case R_X86_64_PC32:
+					T32 = S + A - P;
+					break;""",
+"""				case R_X86_64_PC32:
+					T32 = S + A - P;
+					break;
+				case R_X86_64_PLT32:
+					if (symbolTable[ELF64_R_SYM(table[rela].r_info)].st_shndx == SHN_UNDEF) {
+						uint8_t * plt = mmu_map_module(13);
+						plt[0] = 0x49; plt[1] = 0xbb;       /* movabs S,%r11 */
+						*(uint64_t *)(plt + 2) = S;
+						plt[10] = 0x41; plt[11] = 0xff; plt[12] = 0xe3; /* jmp *%r11 */
+						T32 = (uintptr_t)plt + A - P;
+					} else {
+						T32 = S + A - P;
+					}
+					break;
+				case R_X86_64_GOTPCREL: {
+					uint64_t * got = mmu_map_module(sizeof(uint64_t));
+					*got = S;
+					T32 = (uintptr_t)got + A - P;
+					break;
+				}""")
+
 # ---------------------------------------------------------------- version.c (the compiler name)
 patch("kernel/sys/version.c", """#if (defined(__GNUC__) || defined(__GNUG__)) && !(defined(__clang__) || defined(__INTEL_COMPILER))
 # define COMPILER_VERSION "gcc " __VERSION__

@@ -90,14 +90,21 @@ patch("apps/package-manager.c", """		int comparator(const void * c1, const void 
 		qsort(pkg_pointers, pkg_pointers_len, sizeof(struct Package *), comparator);""",
 "		qsort(pkg_pointers, pkg_pointers_len, sizeof(struct Package *), package_comparator);")
 
+# TinyCC 0.9.28 takes the address of a VLA incorrectly: &commands produces the
+# address of its local pointer slot, not the array storage. The VLA itself decays
+# correctly, and the comparator uses only strcmp (not addresses of elements).
+patch("apps/esh.c",
+      "qsort(&commands, shell_commands_len, sizeof(struct command), comp_shell_commands);",
+      "qsort(commands, shell_commands_len, sizeof(struct command), comp_shell_commands);")
+
 # TinyCC 0.9.28 leaves __builtin_mul_overflow as an unresolved external. cmp
 # uses it for size_t, for which a division check is direct and portable.
 patch("apps/cmp.c", """		if (__builtin_mul_overflow(out, amount, &out)) {
-			fprintf(stderr, "%s: '%s' is too big\n", argv[0], c);
+			fprintf(stderr, "%s: '%s' is too big\\n", argv[0], c);
 			return 1;
 		}""",
 """		if (amount && out > SIZE_MAX / amount) {
-			fprintf(stderr, "%s: '%s' is too big\n", argv[0], c);
+			fprintf(stderr, "%s: '%s' is too big\\n", argv[0], c);
 			return 1;
 		}
 		out *= amount;""")
