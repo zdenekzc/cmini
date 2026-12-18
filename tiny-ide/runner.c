@@ -135,6 +135,22 @@ static bool find_cmini(app_t *app, char *out, size_t size)
     if (candidate_compiler(configured, out, size))
         return true;
 
+#ifdef TOARU_CMINI
+    /* In ToaruOS the cmini of /extras/cmini-toaru (the ramdisk links /bin/cmini) */
+    {
+        const char *const where[] = {
+            "/extras/cmini-toaru/bin/cmini.bin",
+            "/extras/cmini-toaru/bin/cmini",
+            "/bin/cmini",
+            NULL
+        };
+        for (int i = 0; where[i]; ++i) {
+            if (candidate_compiler(where[i], out, size))
+                return true;
+        }
+    }
+#endif
+
     char self[PATH_MAX];
     ssize_t length = readlink("/proc/self/exe", self, sizeof(self) - 1);
     if (length > 0) {
@@ -143,7 +159,11 @@ static bool find_cmini(app_t *app, char *out, size_t size)
         if (slash) {
             *slash = '\0';
             const char *const relative[] = {
-                "../cmini/cmini.bin", "../../cmini/cmini/cmini.bin", NULL
+                "../cmini/cmini.bin", "../../cmini/cmini/cmini.bin",
+#ifdef TOARU_CMINI
+                "../cmini-toaru/bin/cmini.bin", "../cmini-toaru/bin/cmini",
+#endif
+                NULL
             };
             for (int i = 0; relative[i]; ++i) {
                 char candidate[PATH_MAX];
@@ -163,10 +183,15 @@ static bool find_cmini(app_t *app, char *out, size_t size)
             candidate_compiler(candidate, out, size))
             return true;
     }
+#ifdef TOARU_CMINI
+    if (search_path("cmini", out, size))
+        return true;
+#endif
     return search_path("cmini.bin", out, size);
 }
 
-/* The cmini headers (cmini/ownheaders) next to the compiler, if present. */
+/* The cmini headers (ownheaders next to the compiler, or ../include in
+   /extras/cmini-toaru), if present. */
 static bool cmini_include_dir(const char *compiler, char *out, size_t size)
 {
     char directory[PATH_MAX];
@@ -176,10 +201,21 @@ static bool cmini_include_dir(const char *compiler, char *out, size_t size)
         return false;
     *slash = '\0';
     char stdio_header[PATH_MAX];
-    if (!path_join(out, size, directory, "ownheaders") ||
-        !path_join(stdio_header, sizeof(stdio_header), out, "stdio.h"))
-        return false;
-    return access(stdio_header, R_OK) == 0;
+    if (path_join(out, size, directory, "ownheaders") &&
+        path_join(stdio_header, sizeof(stdio_header), out, "stdio.h") &&
+        access(stdio_header, R_OK) == 0)
+        return true;
+#ifdef TOARU_CMINI
+    if (path_join(out, size, directory, "../include") &&
+        path_join(stdio_header, sizeof(stdio_header), out, "stdio.h") &&
+        access(stdio_header, R_OK) == 0)
+        return true;
+    if (snprintf(out, size, "%s", "/extras/cmini-toaru/include") < (int)size &&
+        path_join(stdio_header, sizeof(stdio_header), out, "stdio.h") &&
+        access(stdio_header, R_OK) == 0)
+        return true;
+#endif
+    return false;
 }
 
 static bool start_run(app_t *app)
@@ -244,9 +280,14 @@ bool start_build(app_t *app, bool then_run)
         return false;
     }
 
-    char *argv[8];
+    char *argv[12];
     int argc = 0;
     argv[argc++] = compiler;
+#ifdef TOARU_CMINI
+    /* ToaruOS: libc from /lib, linked by the static linker of pasm (cmini -L) */
+    argv[argc++] = "-L";
+    argv[argc++] = "/lib";
+#endif
     if (has_include) {
         argv[argc++] = "-I";
         argv[argc++] = include;

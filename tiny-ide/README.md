@@ -184,6 +184,15 @@ runtime. Linuxová verze používá pouze `ncursesw` a POSIX.
 
 ## ToaruOS port
 
+`build-toaru-cmini.sh` staví Tiny IDE pro ToaruOS (x86_64) pomocí **cmini**
+s backendem pasm (`cmini -L /lib -c` po souborech, propojení `pasm -k`).
+V ToaruOS pak IDE najde překladač `/extras/cmini-toaru/bin/cmini.bin`
+(případně `/bin/cmini`) a hlavičky v `/extras/cmini-toaru/include`; při
+překladu F5/F7 volá `cmini -L /lib -I ... -o /tmp/tiny-ide-XXXXXX/<program> <soubor>`
+(backend pasm + statický linker pasm), tedy stejnou cestu jako testy cmini
+v ToaruOS. Ověřeno na `/extras/examples/jezdec.cc` (F5: `[exit 0]`, výstup
+`O.K.`).
+
 Port pro ToaruOS (x86_64) staví `build-toaru-tcc.sh` se křížovým TinyCC ze
 `toaruos-tools/mktcc.sh`. Zdrojové soubory Linuxu se používají nezměněné; rozdíl je
 jen v kompatibilní vrstvě:

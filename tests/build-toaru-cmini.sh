@@ -121,7 +121,7 @@ case "$START" in
       echo "== ToaruOS desktop is booting in a QEMU window (kernel: $KERNEL)"
       echo "== inside the desktop: terminal / applications; cmini programs are /bin/cmini,"
       echo "== /bin/mc (mini-commander) and /bin/tiny-ide (the sources in /extras/mini-commander,"
-      echo "== /extras/tiny-ide, /extras/cmini-toaru)"
+      echo "== /extras/tiny-ide, /extras/cmini-toaru); try /bin/tiny-ide /extras/examples/jezdec.cc"
       ;;
    *)
       echo "== ToaruOS is booting; log: $WORK/out.log (send commands: WORK=$WORK $VM send '...')"
