@@ -26,7 +26,7 @@ extern "C" {   /* front-end is plain C (decl.c, ...); g++ (instr.cc, test_instr.
 #define IDENT_SIZE 80
 typedef char IDENT_TYP [IDENT_SIZE]; /* identifiers */
 
-#define STR_SIZE 256
+#define STR_SIZE 8192
 typedef char STR_TYP [STR_SIZE]; /* character strings */
 
 #define NUM_SIZE 32

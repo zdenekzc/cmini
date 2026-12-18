@@ -2817,3 +2817,27 @@ Two additions to the experiment of chapter 66 (toaru-compile/README.md):
    not ship the gcc intrinsics), local functions (a gcc extension) and two x87 details.
    The kernel does not go through tcc - its inline assembly is too much for the built-in
    assembler of tcc.
+
+68. 2026-12-18: THE KERNEL AND THE GRAPHICAL DESKTOP OF ToaruOS (tcc + cmini + pasm), STR_SIZE
+==============================================================================================
+
+1. toaru-compile: the kernel of ToaruOS 2.3.2 built by cmini (19 of 57 .c) + the cross TinyCC
+   (38) + pasm (the inline assembly as functions of kernel-rt.asm, the startup in
+   bootstrap.pasm, symbols.pasm like gensym.krk, link.ld + .bootstrap64) boots with the ISO
+   ramdisk to the headless serial shell and the graphical desktop (start=live-session,
+   QEMU -vga std, verified by screendump: compositor, wallpaper, panel, Welcome dialog at
+   1440x900).  Details and the build in toaru-compile/README.md.  The bugs on the way:
+   - process_t layout: fp_regs is __attribute__((aligned(16))) - tcc keeps it, cmini's flat
+     headers drop it (0x160 vs 0x158); user.c (cmini) called __arch_fxsave on an unaligned
+     address -> #GP.  patch-kernel.py adds an explicit 8-byte pad.
+   - __arch_iret_to_user pushed the iretq frame at struct regs offsets 128..160 (off by 8:
+     int_no + err_code are between the 15 registers and rip) -> #GP at the first iretq.
+   - cmini predefines no __x86_64__: the kernel sources of its half took aarch64 branches
+     (pci.c read config via pcie_ecam_phys, fbterm.c returned early).  build-kernel.sh
+     passes -D __x86_64__=1.
+   - symbols.pasm had no kernel_symbols_start/end labels: the table was empty, the first
+     insmod (now reached because PCI works) called address 0.
+2. cmini: STR_SIZE 256 -> 8192 (lex.h; both the C and the lexer front-end) - string literals
+   over 255 characters are no longer "String too long".  try-cmini.sh: apps 52 -> 61 of 143
+   (compositor.c gets past line 92 to yutani_options in the flat header; 0 "String too long").
+   make test 162 passed, 0 failed.

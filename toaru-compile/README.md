@@ -25,7 +25,7 @@ The sources: `_import/toaruos-src` (the clone v2.3.2 that `/abc/tiny` keeps in
 |---|---|---|
 | libc | 133 of 167 | cmm: 129 |
 | lib | 10 of 35 | menu.h (Plan 9 struct embedding), SSE intrinsics |
-| apps | 52 of 143 | |
+| apps | 61 of 143 | |
 | linker | 0 of 1 | `ld`-like linker: heavy C99 |
 | kernel (x86_64) | 23 of 57 | inline assembly of the kernel itself |
 | modules | 0 of 16 | `__volatile__`, `process_t` of the kernel module ABI |
@@ -51,8 +51,6 @@ source, the words of cmini):
 * **`restrict`** in the sources (memmove and friends), `new` as an identifier
   (a keyword of cmini - link.c), `L"..."` wide literals, `__sync_*` builtins
   (spinlock.h), compound literals `(char*[]){...}`.
-* **String literals over 255 characters** (the `STR_SIZE` of the lexer) -
-  help texts of the apps.
 * A number with too many digits (math.c), `errno` as `extern int` with TLS
   glibc (only in the host debug build).
 
@@ -136,7 +134,7 @@ What stops them today (the first errors of try-cmini.sh), by impact:
 | preprocessor: macros with `...` and `##__VA_ARGS__` (GNU variadic macros - toaru/trace.h TRACE) | glogin, init, live-session, cursor-off; the calls of fprintf already work | small - lexer.c |
 | `__attribute__((...))` in the sources (packed, constructor, malloc, unused) | graphics.c (BITMAPINFOHEADER packed!), png, icon_cache, main, dlfcn | small - skip it in the parser |
 | C99 initializers: `.field =`, `[INDEX] =`, an array without a size in an initializer | decorations, stdio.c, localeconv, about-dialog, elf64 | middle - decl.c + sizes in instr.c |
-| string literals over 255 characters (STR_SIZE of lex.h) | compositor.c fails on line 92 already | trivial - one line |
+| string literals over 255 characters (STR_SIZE of lex.h) | done - STR_SIZE 8192; compositor.c now stops at `yutani_options` (a variable with a C99 initializer in the flat header) | done |
 | `va_arg` / function definitions with `...` | yutani.c:613 (a bystander of yutani), all of libc printf (level B) | bigger - the register save area of SysV in instr.c |
 | `L"..."` wide literals | termemu | small |
 | compound literals `(char*[]){...}` | init (start_options) | small |
@@ -248,7 +246,7 @@ headers itself - no flat header needed:
 |---|---|---|
 | libc | 160 of 167 | 133 of 167 |
 | lib | 31 of 35 | 10 of 35 |
-| apps | 139 of 143 | 52 of 143 |
+| apps | 139 of 143 | 61 of 143 |
 | linker | 1 of 1 | 0 of 1 |
 | kernel | 15 of 57 | 23 of 57 |
 | modules | 5 of 16 | 0 of 16 |
