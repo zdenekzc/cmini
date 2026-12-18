@@ -57,7 +57,7 @@ fi
 # 4. the C sources: cmini first, tcc for the rest
 cd $B
 TCCF="$TCC -B$TCCROOT -I $SRC -D _KERNEL_ -D KERNEL_ARCH=x86_64 -D COMPILER_VERSION=\"tcc-0.9.28\""
-MINIF="$CMINI -D _KERNEL_=1 -D KERNEL_ARCH=x86_64 -D COMPILER_VERSION=\"cmini\""
+MINIF="$CMINI -D __x86_64__=1 -D _KERNEL_=1 -D KERNEL_ARCH=x86_64 -D COMPILER_VERSION=\"cmini\""
 n_mini=0; n_tcc=0; n_fail=0
 : > $B/assignment.txt
 for f in $(find $SRC/kernel -name '*.c' | grep -v aarch64 | sort); do

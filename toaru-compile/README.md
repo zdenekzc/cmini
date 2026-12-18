@@ -216,9 +216,27 @@ two bugs that were in the way of the user mode:
   128..160 of `struct regs`, but 15 registers + `int_no` + `err_code` put
   `rip` at 0x88, `cs` 0x90, `rflags` 0x98, `rsp` 0xa0, `ss` 0xa8 - the
   values were off by 8 (`err_code` became `rip`) -> #GP at the first `iretq`.
+* cmini predefines no `__x86_64__` (the userland sources it compiles do not
+  need it, the flat headers were already preprocessed by gcc). The kernel
+  sources of the cmini half that test it took the aarch64 branch: `pci.c`
+  read config space through `pcie_ecam_phys` (all devices 0000:0000, no
+  QEMU VGA found, `lfb_resolution_x` stayed 0), `fbterm.c` returned before
+  taking over the console. `build-kernel.sh` now passes `-D __x86_64__=1` to
+  cmini: `/proc/framebuffer` reports the qemu driver 1440x900, `lspci` lists
+  the host bridge, ISA, IDE, VGA, AC97 and e1000.
+* the symbol table `symbols.pasm` was missing the `kernel_symbols_start` /
+  `kernel_symbols_end` labels of `util/gensym.krk` (the link script only
+  `PROVIDE`s them after the section, so both had the same value): no symbol
+  was registered and the first `insmod` (now reached because `lspci` works)
+  called address 0 (`args_present` of the module) in the kernel.
 
-The graphical session (`start=live-session`) with this kernel still has to
-be brought up - the headless shell is the current milestone.
+With these fixed, **the graphical desktop boots** (`start=live-session
+vid=auto` with `-vga std`, the same QEMU command without the headless
+fw_cfg/`start` change): crash-free compositor, wallpaper, panel and the
+"Welcome to ToaruOS!" dialog at 1440x900 (verified with `screendump` from
+the monitor, `-display none`). The userland binaries are still the stock
+ones of the ISO - compiling the graphical session / libc with cmini is
+still the level A goal above.
 
 ## The same experiment with TinyCC (try-tcc.sh)
 
